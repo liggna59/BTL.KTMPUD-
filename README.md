@@ -9,7 +9,7 @@
 
 ## 1. Tổng quan & Bối cảnh Khảo sát Thực địa ($N = 22$, Nghệ An)
 
-**ElectroFlow POS v1.0** là ứng dụng Desktop Native (`Python 3.11+` + `PySide6`) theo mô hình **Local-First (100% offline)** dành cho cửa hàng/đại lý vật tư điện nước bán lẻ, thiết kế dựa trên kết quả khảo sát thực địa **$N = 22$ cửa hàng tại Thị xã Hoàng Mai – Huyện Quỳnh Lưu, tỉnh Nghệ An** (`deliverables/assets/survey_nghe_an/`):
+**ElectroFlow POS v1.0** là ứng dụng Desktop Native (`Python 3.11+` + `PySide6`) theo mô hình **Local-First (100% offline)** dành cho cửa hàng/đại lý vật tư điện nước bán lẻ, thiết kế dựa trên kết quả khảo sát thực địa **$N = 22$ cửa hàng tại Thị xã Hoàng Mai – Huyện Quỳnh Lưu, tỉnh Nghệ An**:
 
 - **72,7%** còn ghi sổ tay/hóa đơn giấy; **50,0%** dùng thêm Excel tự lập; chỉ **9,1%** dùng phần mềm.
 - **100%** (`22/22`) gặp sự cố không tính được lãi thực do giá dây đồng/ống nhựa biến động (**90,9%** biến động theo tuần/tháng).
@@ -39,9 +39,7 @@
 | 3 | Phạm Anh Quân (`202414325`) | `phamquan-7706` | `feature/export-office-vietqr-f2` | Xuất Word/Excel công thức động, chống khóa file & VietQR `F2` |
 | 4 | Hoàng Bá Tín (`202414398`) | `hoangbatin12072006-stack` | `feature/ui-pyside6-pos-inventory` | Giao diện PySide6 (3 Quy tắc vàng): QSS, `MainWindow`, `PosScreen`, `InventoryScreen` |
 | 5 | Nguyễn Gia Phong (`202414307`) | `phongnguyen02` | `feature/revision-f5-tax-fifo-f3` | Sửa `-R1`/Hủy mềm (`F5`), Thuế 2 Sheet/XML & Gạch nợ FIFO (`F3`) |
-| 6 | Đặng Minh Tâm (`202414361`) | `DMTam27` | `feature/security-testing-packaging` | Bảo mật `.efbak`/`Ed25519`, 48 Test (`pytest-qt`), `PyInstaller`, 14 Sơ đồ & Báo cáo |
-
-Báo cáo tổng kết phân tích và bảng đo lường đóng góp chi tiết (file, LOC, lịch sử `v0.1` + `v1.0`): xem [docs/BAO_CAO_PHAN_TICH_TONG_KET_VA_CONTRIBUTION.md](docs/BAO_CAO_PHAN_TICH_TONG_KET_VA_CONTRIBUTION.md).
+| 6 | Đặng Minh Tâm (`202414361`) | `DMTam27` | `feature/security-testing-packaging` | Bảo mật `.efbak`/`Ed25519`, 48 Test (`pytest-qt`), `PyInstaller` & CI |
 
 ---
 
@@ -53,11 +51,10 @@ python -m scripts.build_templates
 python -m src.main
 ```
 
-Kiểm tra tĩnh, đóng gói báo cáo và chạy kiểm thử tự động:
+Kiểm tra tĩnh, chạy kiểm thử tự động và đóng gói Windows `.exe`:
 
 ```bash
 python -m ruff check src tests scripts
 python -m pytest -q
-python -m scripts.verify_deliverables
-python -m scripts.compute_team_contributions
+python -m scripts.build_exe
 ```

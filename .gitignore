@@ -74,3 +74,15 @@ docs/SLIDES_*
 docs/slides_presentation.tex
 docs/README.md
 docs/images/
+
+# Course report, slides, survey charts & local doc generators (keep local, do not push to GitHub)
+GEMINI.md
+deliverables/
+docs/
+scripts/build_office_deliverables.py
+scripts/verify_deliverables.py
+scripts/generate_architecture_figures.py
+scripts/_fig_part2.py
+scripts/_fig_part3.py
+scripts/capture_ui_screenshots.py
+scripts/compute_team_contributions.py
