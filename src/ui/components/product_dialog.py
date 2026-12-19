@@ -1,0 +1,292 @@
+"""Dialogs for F4 Inventory: Product edit, Stock lot import, and Excel 7-col preview."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from pydantic import ValidationError
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from src.core.errors import ElectroFlowError
+from src.core.models import CategoryDTO, ProductDTO
+from src.services.product_service import ExcelImportPreviewDTO
+from src.ui.components import messages
+from src.ui.formatting import fmt_qty
+
+
+class ProductEditDialog(QDialog):
+    """Modal dialog for creating or editing a catalog product."""
+
+    def __init__(
+        self,
+        categories: list[CategoryDTO],
+        product: ProductDTO | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._existing = product
+        self._result: ProductDTO | None = None
+        self.setObjectName("productEditDialog")
+        self.setWindowTitle("Sửa vật tư" if product else "Thêm vật tư mới")
+        self.resize(480, 460)
+
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+
+        self.sku_input = QLineEdit(product.sku if product else "")
+        self.sku_input.setObjectName("prodSkuInput")
+        self.name_input = QLineEdit(product.name if product else "")
+        self.name_input.setObjectName("prodNameInput")
+
+        self.cat_combo = QComboBox()
+        self.cat_combo.setObjectName("prodCategoryCombo")
+        for cat in categories:
+            self.cat_combo.addItem(cat.name, cat.category_id)
+        if product is not None:
+            idx = self.cat_combo.findData(product.category_id)
+            if idx >= 0:
+                self.cat_combo.setCurrentIndex(idx)
+
+        self.base_unit_input = QLineEdit(product.base_unit if product else "cái")
+        self.base_unit_input.setObjectName("prodBaseUnitInput")
+        self.cost_input = QLineEdit(fmt_qty(product.current_cost) if product else "0")
+        self.cost_input.setObjectName("prodCostInput")
+        self.price_input = QLineEdit(fmt_qty(product.selling_price) if product else "0")
+        self.price_input.setObjectName("prodPriceInput")
+        self.min_stock_input = QLineEdit(fmt_qty(product.min_stock_alert) if product else "5")
+        self.min_stock_input.setObjectName("prodMinStockInput")
+        self.location_input = QLineEdit((product.location_note or "") if product else "")
+        self.location_input.setObjectName("prodLocationInput")
+
+        self.status_combo = QComboBox()
+        self.status_combo.setObjectName("prodStatusCombo")
+        self.status_combo.addItem("Đang bán (ACTIVE)", "ACTIVE")
+        self.status_combo.addItem("Hết hàng (OUT_OF_STOCK)", "OUT_OF_STOCK")
+        self.status_combo.addItem("Ngừng kinh doanh (DISCONTINUED)", "DISCONTINUED")
+        if product is not None:
+            s_idx = self.status_combo.findData(product.status)
+            if s_idx >= 0:
+                self.status_combo.setCurrentIndex(s_idx)
+
+        form.addRow("Mã SKU (*):", self.sku_input)
+        form.addRow("Tên vật tư (*):", self.name_input)
+        form.addRow("Nhóm hàng:", self.cat_combo)
+        form.addRow("ĐVT cơ sở (*):", self.base_unit_input)
+        form.addRow("Giá vốn (đ):", self.cost_input)
+        form.addRow("Giá bán (đ):", self.price_input)
+        form.addRow("Cảnh báo tồn thấp:", self.min_stock_input)
+        form.addRow("Vị trí kệ:", self.location_input)
+        form.addRow("Trạng thái:", self.status_combo)
+        layout.addLayout(form)
+
+        btn_row = QHBoxLayout()
+        self.btn_cancel = QPushButton("Hủy")
+        self.btn_cancel.setObjectName("btnProdCancel")
+        self.btn_cancel.clicked.connect(self.reject)
+        self.btn_save = QPushButton("Lưu vật tư")
+        self.btn_save.setObjectName("btnProdSave")
+        self.btn_save.setDefault(True)
+        self.btn_save.clicked.connect(self._on_save)
+        btn_row.addWidget(self.btn_cancel)
+        btn_row.addWidget(self.btn_save)
+        layout.addLayout(btn_row)
+
+    def _on_save(self) -> None:
+        from src.ui.formatting import parse_money, parse_qty
+
+        for w in (self.cost_input, self.price_input, self.min_stock_input):
+            w.setProperty("invalid", False)
+            w.style().unpolish(w)
+            w.style().polish(w)
+        try:
+            cat_id = self.cat_combo.currentData()
+            if cat_id is None:
+                raise ValueError("Chưa có nhóm vật tư hợp lệ.")
+            cost = parse_money(self.cost_input.text())
+            price = parse_money(self.price_input.text())
+            min_txt = self.min_stock_input.text().strip()
+            min_alert = Decimal("0") if min_txt == "0" else parse_qty(min_txt)
+            self._result = ProductDTO(
+                product_id=self._existing.product_id if self._existing else None,
+                sku=self.sku_input.text().strip(),
+                category_id=int(cat_id),
+                name=self.name_input.text().strip(),
+                base_unit=self.base_unit_input.text().strip(),
+                current_cost=cost,
+                selling_price=price,
+                stock_qty=self._existing.stock_qty if self._existing else Decimal("0"),
+                min_stock_alert=min_alert,
+                location_note=self.location_input.text().strip() or None,
+                status=str(self.status_combo.currentData() or "ACTIVE"),  # type: ignore[arg-type]
+                units=self._existing.units if self._existing else (),
+            )
+            self.accept()
+        except ElectroFlowError as exc:
+            messages.show_error(self, exc)
+        except (ValidationError, ValueError) as exc:
+            messages.show_error(self, f"Dữ liệu vật tư chưa hợp lệ: {exc}")
+
+    @staticmethod
+    def ask(
+        parent: QWidget | None,
+        categories: list[CategoryDTO],
+        product: ProductDTO | None = None,
+    ) -> ProductDTO | None:
+        dlg = ProductEditDialog(categories, product=product, parent=parent)
+        if dlg.exec() == int(QDialog.DialogCode.Accepted):
+            return dlg._result
+        return None
+
+
+class StockImportDialog(QDialog):
+    """Modal dialog for importing stock lots with unit selection."""
+
+    def __init__(self, product: ProductDTO, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._product = product
+        self._result: tuple[str, Decimal, Decimal, str] | None = None
+        self.setObjectName("stockImportDialog")
+        self.setWindowTitle(f"Nhập kho: {product.name}")
+        self.resize(420, 260)
+
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+
+        self.unit_combo = QComboBox()
+        self.unit_combo.setObjectName("impUnitCombo")
+        self.unit_combo.addItem(f"{product.base_unit} (x1)", product.base_unit)
+        for u in product.units:
+            self.unit_combo.addItem(
+                f"{u.unit_name} (x{fmt_qty(u.conversion_rate)} {product.base_unit})",
+                u.unit_name,
+            )
+
+        self.qty_input = QLineEdit("1")
+        self.qty_input.setObjectName("impQtyInput")
+        self.cost_input = QLineEdit(fmt_qty(product.current_cost))
+        self.cost_input.setObjectName("impCostInput")
+        self.ref_input = QLineEdit("")
+        self.ref_input.setObjectName("impRefInput")
+        self.ref_input.setPlaceholderText("VD: PNK-20261215-01")
+
+        form.addRow("Đơn vị nhập:", self.unit_combo)
+        form.addRow("Số lượng nhập (*):", self.qty_input)
+        form.addRow("Đơn giá nhập theo ĐVT (đ):", self.cost_input)
+        form.addRow("Số chứng từ:", self.ref_input)
+        layout.addLayout(form)
+
+        btn_row = QHBoxLayout()
+        self.btn_cancel = QPushButton("Hủy")
+        self.btn_cancel.clicked.connect(self.reject)
+        self.btn_ok = QPushButton("Xác nhận nhập kho")
+        self.btn_ok.setDefault(True)
+        self.btn_ok.clicked.connect(self._on_accept)
+        btn_row.addWidget(self.btn_cancel)
+        btn_row.addWidget(self.btn_ok)
+        layout.addLayout(btn_row)
+
+    def _on_accept(self) -> None:
+        from src.ui.formatting import parse_money, parse_qty
+
+        try:
+            unit_name = str(self.unit_combo.currentData() or self._product.base_unit)
+            qty = parse_qty(self.qty_input.text())
+            cost = parse_money(self.cost_input.text())
+            ref = self.ref_input.text().strip()
+            self._result = (unit_name, qty, cost, ref)
+            self.accept()
+        except ElectroFlowError as exc:
+            messages.show_error(self, exc)
+
+    @staticmethod
+    def ask(
+        parent: QWidget | None,
+        product: ProductDTO,
+    ) -> tuple[str, Decimal, Decimal, str] | None:
+        dlg = StockImportDialog(product, parent=parent)
+        if dlg.exec() == int(QDialog.DialogCode.Accepted):
+            return dlg._result
+        return None
+
+
+class ExcelImportPreviewDialog(QDialog):
+    """Preview dialog displaying parsed 7-column Excel import rows & row errors."""
+
+    def __init__(
+        self,
+        preview: ExcelImportPreviewDTO,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("excelImportPreviewDialog")
+        self.setWindowTitle("Xem trước nhập kho từ Excel 7 cột")
+        self.resize(820, 500)
+
+        layout = QVBoxLayout(self)
+        summary = QLabel(
+            f"Số dòng hợp lệ: {len(preview.valid_rows)}   •   "
+            f"Số dòng lỗi: {len(preview.errors)}"
+        )
+        layout.addWidget(summary)
+
+        table = QTableWidget(len(preview.valid_rows), 7)
+        table.setObjectName("excelPreviewTable")
+        table.setHorizontalHeaderLabels(
+            ["SKU", "Tên hàng", "Nhóm hàng", "ĐVT", "Tỷ lệ QĐ", "SL nhập", "Đơn giá nhập"]
+        )
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        for idx, row in enumerate(preview.valid_rows):
+            vals = (
+                row.sku,
+                row.product_name,
+                row.category_name,
+                row.unit_name,
+                fmt_qty(row.conversion_rate),
+                fmt_qty(row.import_qty),
+                fmt_qty(row.import_unit_cost),
+            )
+            for c_idx, txt in enumerate(vals):
+                table.setItem(idx, c_idx, QTableWidgetItem(txt))
+        layout.addWidget(table)
+
+        if preview.errors:
+            err_label = QLabel("Danh sách dòng lỗi (sẽ được bỏ qua):")
+            err_label.setStyleSheet("color: #b91c1c; font-weight: bold;")
+            layout.addWidget(err_label)
+            err_list = QListWidget()
+            err_list.setMaximumHeight(120)
+            for err in preview.errors:
+                err_list.addItem(f"Dòng {err.row_number}: {err.message}")
+            layout.addWidget(err_list)
+
+        btn_row = QHBoxLayout()
+        btn_cancel = QPushButton("Hủy")
+        btn_cancel.clicked.connect(self.reject)
+        btn_commit = QPushButton("Ghi vào kho")
+        btn_commit.setObjectName("btnCommitExcelImport")
+        btn_commit.setEnabled(len(preview.valid_rows) > 0)
+        btn_commit.setDefault(True)
+        btn_commit.clicked.connect(self.accept)
+        btn_row.addWidget(btn_cancel)
+        btn_row.addWidget(btn_commit)
+        layout.addLayout(btn_row)
+
+    @staticmethod
+    def ask(parent: QWidget | None, preview: ExcelImportPreviewDTO) -> bool:
+        """Show Excel 7-col preview dialog; return True to commit valid rows."""
+        dlg = ExcelImportPreviewDialog(preview, parent=parent)
+        return dlg.exec() == int(QDialog.DialogCode.Accepted)
