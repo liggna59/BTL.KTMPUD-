@@ -1,0 +1,138 @@
+\chapter{TỔNG QUAN ĐỀ TÀI, KỸ THUẬT HỆ THỐNG VÀ TIẾN TRÌNH PHÁT TRIỂN}
+
+\textit{(Ánh xạ Đề cương ET3260 Chương I \& II --- Chuẩn đầu ra \texttt{CLO1}, \texttt{CLO2})}
+
+\section{Bối cảnh thực tiễn và phát biểu bài toán}
+
+Các cửa hàng và đại lý vật tư điện nước bán lẻ thường quản lý từ 500 đến hơn 2.000 mã vật tư đặc thù (dây cáp đồng bọc PVC, ống nhựa uPVC/PPR, co nối, aptomat MCB, bóng đèn LED, van khóa đồng) với nhiều đơn vị quy đổi (1 Cuộn = 100 mét, 1 Hộp = 10 cái, 1 Bó = 10 cây) và giá nhập biến động thường xuyên theo giá nguyên vật liệu. Chủ cửa hàng hoặc người nhà trong độ tuổi 40--60 trực tiếp đứng quầy bán cho khách lẻ và thợ điện nước thi công công trình.
+
+Qua khảo sát thực tế tại \textbf{$N = 22$ cửa hàng vật tư điện nước trên địa bàn Thị xã Hoàng Mai -- Huyện Quỳnh Lưu, tỉnh Nghệ An} (bộ 33 biểu đồ Google Forms trong \texttt{deliverables/assets/survey\_nghe\_an/}), nhóm ghi nhận những tồn tại cốt lõi của phương pháp quản lý truyền thống:
+\begin{enumerate}
+    \item \textbf{Phụ thuộc sổ giấy viết tay (72,7\% -- 16/22):} 50,0\% dùng thêm Excel tự lập và chỉ 9,1\% (2/22) dùng phần mềm. Khi thợ thầu lấy đơn 10--15 món, 81,8\% cửa hàng mất từ 2 đến trên 10 phút lập đơn và dễ cộng sai khi đông khách.
+    \item \textbf{Khó tra cứu và sửa hóa đơn cũ (72,7\% mất $\ge 5$ phút hoặc thất lạc):} 81,8\% tìm đơn theo tên/SĐT khách hoặc thợ; 54,5\% muốn chủ quầy được linh hoạt chọn \emph{Lưu đè} hoặc \emph{Tạo bản mới} khi thợ trả/lấy thêm vật tư.
+    \item \textbf{Sai lệch lợi nhuận quá khứ (100\% gặp sự cố):} 90,9\% cửa hàng cho biết giá nhập dây đồng/ống nhựa biến động theo tuần hoặc tháng/quý; \textbf{22/22 (100\%)} không tính được lãi thực (68,2\% thường xuyên, 31,8\% thỉnh thoảng) do thiếu chụp cứng giá vốn tại thời điểm bán.
+    \item \textbf{Hạ tầng mạng \& tâm lý ngại SaaS:} \textbf{36,4\% không có Internet ổn định tại quầy} (22,7\% không lắp mạng, 13,6\% chập chờn); \textbf{95,5\% (21/22)} ưu tiên mô hình \textbf{mua đứt một lần}; 77,3\% e dè lưu dữ liệu lên Cloud hãng; và \textbf{77,3\%} chưa cần hoặc không cần phân quyền RBAC trên UI ở phiên bản v1.0.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    xbar, width=\linewidth, height=4.8cm,
+    bar width=11pt, xmin=0, xmax=92,
+    ytick={1,2,3},
+    yticklabels={Phần mềm, Excel tự lập, Sổ tay/giấy},
+    yticklabel style={font=\footnotesize},
+    xticklabel style={font=\footnotesize},
+    nodes near coords={\pgfmathprintnumber{\pgfplotspointmeta}\%},
+    nodes near coords style={font=\footnotesize\bfseries},
+    axis lines*=left, major grid style={dashed, gray!30}, xmajorgrids
+]
+\addplot[fill=HUSTBlue!85, draw=none] coordinates {(72.7,3) (50.0,2) (9.1,1)};
+\end{axis}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    xbar, width=\linewidth, height=4.8cm,
+    bar width=11pt, xmin=0, xmax=112,
+    ytick={1,2,3,4},
+    yticklabels={Thuê bao, Gia đình tự bán, Không cần RBAC, Mua đứt 1 lần},
+    yticklabel style={font=\footnotesize},
+    xticklabel style={font=\footnotesize},
+    nodes near coords={\pgfmathprintnumber{\pgfplotspointmeta}\%},
+    nodes near coords style={font=\footnotesize\bfseries},
+    axis lines*=left, major grid style={dashed, gray!30}, xmajorgrids
+]
+\addplot[fill=AccentGreen!85!black, draw=none] coordinates {(95.5,4) (77.3,3) (77.3,2) (4.5,1)};
+\end{axis}
+\end{tikzpicture}
+\end{minipage}
+\caption{Khảo sát thực địa tại $N=22$ cửa hàng (Hoàng Mai -- Quỳnh Lưu, Nghệ An): công cụ ghi chép (chọn nhiều) và mô hình ưu tiên}
+\label{fig:khao_sat_n22}
+\end{figure}
+
+\section{Kỹ thuật hệ thống: Tiến trình nghiệp vụ (BPE) và Sản phẩm (SPE)}
+
+Áp dụng kiến trúc phân cấp kỹ thuật hệ thống trong \textbf{ET3260 Chương II}:
+\begin{itemize}
+    \item \textbf{Kỹ thuật tiến trình nghiệp vụ (Business Process Engineering -- BPE):} Tái cấu trúc luồng bán hàng tại quầy từ \emph{Tìm sổ giá $\rightarrow$ Viết tay $\rightarrow$ Cộng máy tính $\rightarrow$ Gạch nợ sổ cái} sang quy trình số hóa khép kín \emph{Gõ không dấu [F2] ($<50\text{ms}$) $\rightarrow$ Chốt đơn ACID (chụp cứng giá vốn) $\rightarrow$ Xuất Word/Excel kèm VietQR offline $\rightarrow$ Tổng hợp bảng kê thuế sạch \& gạch nợ FIFO}.
+    \item \textbf{Kỹ thuật sản phẩm phần mềm (Software Product Engineering -- SPE):} Chuyển hóa các ràng buộc nghiệp vụ thành hệ thống desktop native \textbf{ElectroFlow POS v1.0} chạy ngoại tuyến 100\% trên Windows 64-bit, tách biệt ranh giới dữ liệu thuế và dữ liệu giá vốn nội bộ.
+\end{itemize}
+
+\section{Thu thập yêu cầu, Lọc phạm vi MoSCoW và 5 Nguyên tắc bất biến}
+
+Dựa trên phân tích số liệu thực tế của 22 cửa hàng tại Hoàng Mai -- Quỳnh Lưu (Nghệ An), nhóm phân loại tính năng theo mô hình \textbf{MoSCoW} để chốt phạm vi MVP phiên bản \texttt{v1.0} và tách hướng mở rộng \texttt{v2.0}:
+
+\begin{table}[H]
+\centering
+\caption{Bảng phân loại phạm vi MVP theo MoSCoW từ khảo sát thực địa ($N=22$, Nghệ An)}
+\label{tab:moscow_scope}
+\small
+\begin{tabularx}{\textwidth}{@{}l l X c@{}}
+\toprule
+\textbf{Nhóm} & \textbf{Mã khối} & \textbf{Chức năng trọng tâm} & \textbf{Tỷ lệ KS} \\
+\midrule
+\textbf{Must-have} & \texttt{F1} & Lập hóa đơn bán lẻ: chống trùng hàng (100\%), tìm không dấu (86,4\%), gợi ý giá+tồn (77,3\%), ẩn giá vốn \texttt{Ctrl+H} (63,6\%), phím tắt đáy (68,2\%) \& chụp cứng giá vốn (100\%) & 64--100\% \\
+\textbf{Must-have} & \texttt{F2} & Xuất hóa đơn Word (\texttt{.docx}) \& Excel (\texttt{.xlsx}) công thức động, kết hợp in giấy + gửi file (68,2\%), VietQR offline, chống lỗi khóa file & 68--82\% \\
+\textbf{Must-have} & \texttt{F3} & Thống kê tách tiền mặt/CK/nợ (95,5\%), bảng kê thuế Excel 2 Sheet (40,9\%) \& XML, quản lý nợ thợ thầu FIFO (81,8\% cửa hàng có bán nợ) & 41--96\% \\
+\textbf{Must-have} & \texttt{F4} & Quản lý kho, cảnh báo đỏ tồn thấp (95,5\%), quy đổi ĐVT lớn $\leftrightarrow$ nhỏ (95,5\%), giá vốn BQ gia quyền, nhập Excel 7 cột & 95,5\% \\
+\textbf{Must-have} & \texttt{F5} & Tra cứu theo tên/SĐT khách (81,8\%), sửa linh hoạt Lưu đè / Tạo bản mới (\texttt{-R1}) (54,5\%), hủy mềm không dùng \texttt{DELETE} & 55--82\% \\
+\textbf{Must-have} & \texttt{SEC} & Sao lưu mã hóa \texttt{AES-256-GCM} (\texttt{.efbak}) lên Drive cá nhân (54,5\%), khóa bản quyền mua đứt \texttt{Ed25519} (95,5\%) & 55--96\% \\
+\midrule
+\textbf{Won't-have (v1)} & \texttt{RBAC} & Bỏ màn hình đăng nhập phân quyền Admin/Staff trên UI (77,3\% chưa/không cần ở v1.0); chống xóa ở tầng CSDL & 22,7\% \\
+\textbf{Future (v2.0)} & \texttt{EXT} & Nhập ảnh báo giá đại lý qua AI OCR từ Zalo (77,3\% nhận ảnh Zalo; đã đặt hook Excel 7 cột), mã vạch (13,6\% có sẵn máy quét), HĐĐT CQT & Mở rộng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection*{Ghi nhận khảo sát phản hồi sau dùng thử phiên bản \texttt{v1.0}}
+\textit{(Theo kế hoạch kiểm thử thực địa Cấp 4 tại các cửa hàng Hoàng Mai -- Quỳnh Lưu, phần phản hồi sau khi dùng thử bản \texttt{ElectroFlowPOS.exe v1.0} hiện \textbf{được để trống}, chưa ghi số liệu giả định, chờ tổng hợp sau đợt chạy song song sổ giấy 2 tuần.)}
+
+\begin{table}[H]
+\centering
+\caption{Mẫu phiếu ghi nhận phản hồi sau thử nghiệm phiên bản \texttt{v1.0} (để trống chờ Field Test)}
+\label{tab:post_v1_feedback}
+\small
+\begin{tabularx}{\textwidth}{@{}c X c c X@{}}
+\toprule
+\textbf{STT} & \textbf{Hạng mục đánh giá sau dùng thử \texttt{v1.0}} & \textbf{Điểm (1--5)} & \textbf{Thời gian đo} & \textbf{Ghi chú thực tế} \\
+\midrule
+1 & Tốc độ lập đơn 10--15 món so với sổ giấy & \ldots & \ldots & \ldots \\
+2 & Độ dễ đọc cỡ chữ $\ge 14\text{px}$ và số tiền \texttt{30px} & \ldots & --- & \ldots \\
+3 & Mức độ tiện dụng phím tắt \texttt{F1..F9} / \texttt{Ctrl+Z} / \texttt{Ctrl+H} & \ldots & --- & \ldots \\
+4 & Độ chính xác quy đổi ĐVT, chụp giá vốn và công nợ FIFO & \ldots & --- & \ldots \\
+5 & Đề xuất điều chỉnh ưu tiên cho bản \texttt{v2.0} & \ldots & --- & \ldots \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Toàn bộ mã nguồn dự án tuân thủ nghiêm ngặt \textbf{5 nguyên tắc bất biến}:
+\begin{enumerate}
+    \item \textbf{Local-First \& Bảo mật doanh thu:} 100\% dữ liệu lưu cục bộ; đồng bộ Cloud tùy chọn (Google Drive \texttt{drive.file}) chỉ tải tệp \texttt{.efbak} đã mã hóa đầu cuối \texttt{AES-256-GCM}.
+    \item \textbf{Không RBAC trên UI v1.0 \& Chống xóa ở tầng CSDL:} Bảo vệ bất biến tài chính bằng \texttt{DENY DELETE} (SQL Server DCL) và 4 Trigger \texttt{BEFORE DELETE} (SQLite WAL).
+    \item \textbf{Chụp cứng giá vốn tại thời điểm bán (Snapshot Pattern):} Lưu cố định \texttt{cost\_price\_at\_sale} vào \texttt{invoice\_items} ngay lúc chốt đơn.
+    \item \textbf{Tách bạch pháp lý hóa đơn:} Tiêu đề chứng từ là \texttt{PHIẾU BÁN HÀNG / HÓA ĐƠN BÁN LẺ} (không tự xưng Hóa đơn điện tử có mã CQT); bảng kê thuế tách sang Excel 2 Sheet / XML riêng.
+    \item \textbf{Decimal + ACID Transaction + Chống khóa file Office:} Cấm tuyệt đối \texttt{float} trong tính toán nghiệp vụ; xuất Word/Excel sau khi \texttt{COMMIT} và bắt \texttt{PermissionError} lưu bản dự phòng \texttt{\_HHMMSS}.
+\end{enumerate}
+
+\section{Mô hình tiến trình phát triển và Quản trị dự án 4P}
+
+Trong các mô hình tiến trình phần mềm của \textbf{ET3260 Chương I} (Thác nước, RAD, Tăng dần), nhóm chọn \textbf{Mô hình Phát triển Tăng dần (Incremental) kết hợp Bản mẫu (Prototyping)}:
+\begin{itemize}
+    \item \textbf{Lý do lựa chọn:} Mô hình Thác nước kém linh hoạt khi giao diện cần phản hồi từ chủ cửa hàng trung niên; ngược lại, Phát triển Tăng dần chia nhỏ sản phẩm qua 4 cột mốc kiểm chứng được (\texttt{M1}: Core \& Dual-Repo 3NF $\rightarrow$ \texttt{M2}: Infra \& 5 Services F1--F5 $\rightarrow$ \texttt{M3}: Giao diện PySide6 theo 3 Quy tắc vàng $\rightarrow$ \texttt{M4}: Kiểm thử 4 cấp độ \& Đóng gói \texttt{ElectroFlowPOS.exe}), giảm thiểu rủi ro tích hợp vào cuối kỳ.
+    \item \textbf{Quản trị dự án theo mô hình 4P (People -- Product -- Process -- Project):} Nhóm 6 sinh viên tổ chức theo cấu trúc \textbf{Phi tập trung có kiểm soát (Controlled Decentralized -- CD)}: 1 Trưởng nhóm điều phối tích hợp/review PR (\texttt{develop}/\texttt{main}), chia nhóm đôi phụ trách Core/DB, Services/Exporter, UI/PySide6 và QA/Tài liệu.
+\end{itemize}
+
+Hình~\ref{fig:incremental_4p} tổng hợp ba lớp nội dung của \textbf{Slide Chương 1}: phân cấp kỹ thuật hệ thống (BPE $\rightarrow$ SPE $\rightarrow$ lọc MoSCoW), chuỗi 4 Milestone tăng dần có vòng phản hồi bản mẫu, và cơ cấu quản trị 4P với đội nhóm CD:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{fig01_incremental_4p_process.png}
+\caption{Kỹ thuật hệ thống, tiến trình Tăng dần + Bản mẫu (M1--M4) và quản trị dự án 4P / nhóm CD}
+\label{fig:incremental_4p}
+\end{figure}
