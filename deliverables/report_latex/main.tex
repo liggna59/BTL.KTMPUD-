@@ -1,0 +1,166 @@
+\documentclass[12pt,a4paper]{report}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T5]{fontenc}
+  \usepackage[vietnamese]{babel}
+\else
+  \usepackage{fontspec}
+  \usepackage[vietnamese]{babel}
+  \setmainfont{DejaVu Serif}
+  \setsansfont{DejaVu Sans}
+  \setmonofont{DejaVu Sans Mono}
+\fi
+
+\usepackage{geometry}
+\geometry{a4paper, left=30mm, right=20mm, top=25mm, bottom=25mm}
+\usepackage{graphicx}
+\graphicspath{{./}{images/}}
+\usepackage{tikz}
+\usetikzlibrary{calc, arrows.meta, positioning, shapes.geometric, fit, babel}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{setspace}
+\usepackage{indentfirst}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{amsmath, amssymb}
+\usepackage{float}
+\usepackage{tocloft}
+\usepackage[hidelinks]{hyperref}
+
+\AtBeginDocument{\shorthandoff{"}}
+
+\definecolor{HUSTBlue}{RGB}{0, 51, 141}
+\definecolor{HUSTRed}{RGB}{186, 12, 47}
+\definecolor{CodeBg}{RGB}{245, 247, 250}
+\definecolor{DarkText}{RGB}{33, 37, 41}
+\definecolor{AccentGreen}{RGB}{16, 185, 129}
+\definecolor{TierBlue}{RGB}{219, 234, 254}
+\definecolor{TierPurple}{RGB}{237, 233, 254}
+\definecolor{TierCoral}{RGB}{254, 226, 226}
+\definecolor{TierGreen}{RGB}{209, 250, 229}
+
+\lstset{
+  backgroundcolor=\color{CodeBg},
+  basicstyle=\ttfamily\footnotesize\color{DarkText},
+  keywordstyle=\bfseries\color{HUSTBlue},
+  commentstyle=\itshape\color{gray},
+  stringstyle=\color{purple},
+  breaklines=true,
+  showstringspaces=false,
+  frame=single,
+  rulecolor=\color{HUSTBlue!35},
+  numbers=left,
+  numberstyle=\tiny\color{gray}
+}
+
+% Cấu hình Mục lục, Danh mục hình vẽ & bảng biểu chuẩn tiếng Việt
+\renewcommand{\contentsname}{MỤC LỤC}
+\renewcommand{\cfttoctitlefont}{\hfill\Large\bfseries}
+\renewcommand{\cftaftertoctitle}{\hfill}
+\renewcommand{\cftchapfont}{\bfseries}
+\renewcommand{\cftchappagefont}{\bfseries}
+\renewcommand{\cftchapleader}{\hfill}
+\renewcommand{\cftchappresnum}{CHƯƠNG }
+\renewcommand{\cftchapaftersnum}{. }
+\setlength{\cftchapnumwidth}{3cm}
+\setlength{\cftsubsecnumwidth}{3.2em}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{3}
+
+\begin{document}
+
+% ==========================================
+% TRANG BÌA (KHUNG KÉP CHUẨN ĐHBK HÀ NỘI)
+% ==========================================
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+    \draw[line width=1.5pt] ($(current page.north west) + (2.5cm,-2cm)$) rectangle ($(current page.south east) + (-1.5cm,2cm)$);
+    \draw[line width=0.5pt] ($(current page.north west) + (2.6cm,-2.1cm)$) rectangle ($(current page.south east) + (-1.6cm,2.1cm)$);
+\end{tikzpicture}
+
+\begin{center}
+    \vspace*{0.4cm}
+    \textbf{\large ĐẠI HỌC BÁCH KHOA HÀ NỘI}\\[0.35cm]
+    {\large TRƯỜNG ĐIỆN -- ĐIỆN TỬ}\\[1.1cm]
+    \includegraphics[width=3.2cm]{logo-hust.png}\\[0.5cm]
+    \textbf{\Large BÁO CÁO BÀI TẬP LỚN}\\[0.3cm]
+    \textbf{\large ĐỀ TÀI:}\\[0.35cm]
+    \textbf{\Large ELECTROFLOW POS -- HỆ THỐNG QUẢN LÝ BÁN HÀNG, KHO}\\[0.2cm]
+    \textbf{\Large VÀ HÓA ĐƠN NỘI BỘ CHO CỬA HÀNG VẬT TƯ ĐIỆN NƯỚC}\\[0.45cm]
+    {\Large Học phần: Kỹ thuật phần mềm ứng dụng (ET3260)}\\[0.6cm]
+\end{center}
+
+\begin{center}
+\large
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{ll}
+    \textbf{Giảng viên hướng dẫn \hspace{0.4cm}} & TS. Phạm Doãn Tĩnh \\
+    \textbf{Sinh viên thực hiện} & Nguyễn Thị Linh Giang -- 202414091 \\
+    & Nguyễn Quỳnh Trang -- MSSV 202414405 \\
+    & Phạm Anh Quân -- MSSV 202414325 \\
+    & Hoàng Bá Tín -- MSSV 202414398 \\
+    & Nguyễn Gia Phong -- MSSV 202414307 \\
+    & Đặng Minh Tâm -- MSSV 202414361 \\
+\end{tabular}
+\end{center}
+\vfill
+\begin{center}
+    \textit{\large Hà Nội, tháng 12 năm 2026}
+\end{center}
+\clearpage
+
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+% --- LỜI NÓI ĐẦU ---
+\chapter*{LỜI NÓI ĐẦU}
+\addcontentsline{toc}{chapter}{LỜI NÓI ĐẦU}
+\setstretch{1.3}
+
+Trong bối cảnh chuyển đổi số hoạt động bán lẻ và yêu cầu minh bạch doanh thu tại các hộ kinh doanh cá thể, việc quản lý danh mục vật tư điện nước quy mô lớn với nhiều đơn vị quy đổi và giá nhập biến động đòi hỏi một phần mềm vận hành tin cậy, thao tác nhanh bằng bàn phím và bảo toàn dữ liệu tài chính tuyệt đối. Nếu tiếp tục ghi chép sổ giấy hoặc sử dụng phần mềm đám mây phức tạp thu phí định kỳ, các chủ cửa hàng trung niên (độ tuổi 40--60 tự đứng quầy) rất dễ gặp sai sót khi cộng hóa đơn dài, khó tra cứu đơn cũ và e ngại rủi ro lộ dữ liệu doanh thu, giá vốn.
+
+Xuất phát từ nhu cầu thực tế đó và bám sát chuẩn đầu ra \texttt{CLO1..CLO5} của học phần \textbf{Kỹ thuật phần mềm ứng dụng (ET3260)}, nhóm thực hiện đề tài \textbf{ElectroFlow POS v1.0} --- hệ thống quản lý bán hàng, kho vật tư, công nợ và hóa đơn nội bộ theo mô hình \textbf{Local-First Desktop Native} xây dựng trên nền tảng Python 3.11+, PySide6 (Qt 6), Pydantic v2 và kiến trúc kho lưu trữ kép (Dual-Repository: SQL Server Express LocalDB qua \texttt{pyodbc} và SQLite 3 chế độ WAL).
+
+Nhóm xin chân thành cảm ơn \textbf{TS. Phạm Doãn Tĩnh} đã tận tình giảng dạy, định hướng phương pháp luận kỹ thuật phần mềm từ khâu khảo sát yêu cầu, phân tích BPC/DFD/ERD chuẩn 3NF, thiết kế có cấu trúc đến lập trình phòng ngừa, kiểm thử 4 cấp độ và đóng gói phát hành phần mềm. Do thời gian có hạn, báo cáo khó tránh khỏi thiếu sót; nhóm rất mong nhận được góp ý quý báu của Thầy để hoàn thiện hệ thống tốt hơn.
+
+\vspace{0.5cm}
+\noindent Nhóm sinh viên thực hiện xin trân trọng cảm ơn!
+\clearpage
+
+\tableofcontents
+\clearpage
+
+\renewcommand{\listfigurename}{DANH MỤC HÌNH VẼ}
+\clearpage
+\addcontentsline{toc}{chapter}{\listfigurename}
+\listoffigures
+\clearpage
+
+\renewcommand{\listtablename}{DANH MỤC BẢNG BIỂU}
+\clearpage
+\addcontentsline{toc}{chapter}{\listtablename}
+\listoftables
+\clearpage
+
+% ==========================================
+% KHỐI NỘI DUNG CHÍNH
+% ==========================================
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{chapters/ch1_tong_quan}
+\input{chapters/ch2_phan_tich_he_thong}
+\input{chapters/ch3_thiet_ke_csdl}
+\input{chapters/ch4_thiet_ke_kien_truc_ui}
+\input{chapters/ch5_hien_thuc_sql_va_he_thong}
+\input{chapters/ch6_phong_ngua_kiem_thu_git}
+\input{chapters/ch7_ket_luan}
+\input{chapters/phu_luc}
+
+\end{document}

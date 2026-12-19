@@ -1,0 +1,37 @@
+\chapter{KẾT LUẬN, ĐỐI CHIẾU CHUẨN ĐẦU RA VÀ HƯỚNG PHÁT TRIỂN}
+
+\section{Kết quả đạt được}
+
+Nhóm đã hoàn thành đầy đủ cả 4 cột mốc phát triển tăng dần (\texttt{M1--M4}) của hệ thống \textbf{ElectroFlow POS v1.0}:
+\begin{itemize}
+    \item Hiện thực hóa trọn vẹn 5 khối chức năng cốt lõi (\texttt{F1--F5}) cùng cơ chế bảo mật Local-First (\texttt{AES-256-GCM} \texttt{.efbak} và chữ ký số \texttt{Ed25519}) bằng kiến trúc 4 tầng chặt chẽ, thuần Python tại \texttt{src/core/} và Dual-Repository \texttt{SQL Server LocalDB / SQLite WAL}.
+    \item Xây dựng giao diện Desktop native \texttt{PySide6} cỡ chữ lớn $\ge 14\text{px}$, 100\% tiếng Việt, điều khiển nhanh bằng bàn phím cho chủ cửa hàng trung niên.
+    \item Đạt \textbf{48/48 ca kiểm thử tự động} vượt qua cả 3 cấp độ Unit, Integration và System E2E UI cùng kiểm tra tĩnh \texttt{ruff} 0 lỗi, và đóng gói thành công bộ chạy độc lập \texttt{ElectroFlowPOS.exe}.
+\end{itemize}
+
+\section{Bảng đối chiếu Chuẩn đầu ra học phần ET3260 (CLO1--CLO5)}
+
+\begin{table}[H]
+\centering
+\caption{Bảng đối chiếu mức độ đáp ứng Chuẩn đầu ra \texttt{CLO1..CLO5} của đề tài}
+\label{tab:clo_mapping}
+\small
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+\textbf{CLO} & \textbf{Yêu cầu của Đề cương ET3260 (21/06/2026)} & \textbf{Minh chứng trong dự án ElectroFlow POS} \\
+\midrule
+\texttt{CLO1} & Trình bày giai đoạn, mô hình tiến trình và phương pháp phát triển phần mềm & Mô hình Tăng dần 4 Milestone (\texttt{M1--M4}), quản trị 4P/CD, quy trình Git 8 bước \\
+\texttt{CLO2} & Thu thập, phân tích yêu cầu chức năng, dữ liệu, hành vi & Khảo sát thực địa $N=22$ quán (Hoàng Mai -- Quỳnh Lưu, Nghệ An), lọc MoSCoW, 5 nguyên tắc bất biến, đặc tả 5 khối \texttt{F1--F5} \\
+\texttt{CLO3} & Phân tích hệ thống qua mô hình chức năng, dữ liệu, hành vi & BPC 3 mức, DFD Mức 0/1, PSpec, 2 Bảng quyết định, Từ điển dữ liệu, Sơ đồ trạng thái \\
+\texttt{CLO4} & Thiết kế CSDL, kiến trúc chương trình và giao diện theo nguyên tắc thiết kế & ERD 10 bảng 3NF + Snapshot Pattern, Đại số quan hệ, XML, Kiến trúc 4 tầng, 3 Quy tắc vàng UI \\
+\texttt{CLO5} & Sử dụng SQL thao tác CSDL và làm việc nhóm báo cáo, thuyết trình & T-SQL DDL/DML/DCL (\texttt{DENY DELETE}) + SQLite Trigger, Dual-Repo \texttt{?}, 48 test xanh, Báo cáo \& Slide \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Hạn chế còn tồn tại và Hướng phát triển v2.0}
+
+\begin{enumerate}
+    \item \textbf{Hạn chế hiện tại:} Môi trường đóng gói hiện tại chưa cài đặt Microsoft SQL Server Express LocalDB nên nhánh \texttt{SqlServerUnitOfWork} được kiểm chứng qua kiểm tra DDL/DCL tĩnh và kết nối ODBC giả lập thay vì instance LocalDB thật; kiểm thử thực địa cấp 4 tại nhiều cửa hàng vẫn đang ở bước kịch bản triển khai sau khi bàn giao bản \texttt{.exe}.
+    \item \textbf{Hướng phát triển phiên bản v2.0:} Kích hoạt phân hệ đọc ảnh báo giá đại lý qua AI OCR đổ vào luồng \texttt{preview\_excel\_import\_7col()} đã chuẩn bị sẵn; bổ sung quét mã vạch, đồng bộ đám mây Google Drive \texttt{drive.file} đa thiết bị và kết nối API hóa đơn điện tử có mã của cơ quan thuế khi hộ kinh doanh mở rộng quy mô.
+\end{enumerate}
