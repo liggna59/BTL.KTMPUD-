@@ -1,0 +1,576 @@
+{
+  "title": "ElectroFlowDB - 10-Table 3NF ERD",
+  "type": "erd",
+  "audience": "tech",
+  "version": "1.0",
+  "date": "2026-12-16",
+  "author": "ElectroFlow POS ET3260",
+  "scope": "Local-First SQLite WAL & SQL Server LocalDB",
+  "nodes": [
+    {
+      "id": "categories",
+      "label": "categories",
+      "kind": "entity",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:8",
+      "columns": [
+        {
+          "name": "category_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "TEXT"
+        }
+      ],
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "id": "app_settings",
+      "label": "app_settings",
+      "kind": "entity",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:118",
+      "columns": [
+        {
+          "name": "setting_key",
+          "type": "TEXT",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "setting_value",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "nullable": false
+        }
+      ],
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "id": "customers",
+      "label": "customers",
+      "kind": "entity",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:43",
+      "columns": [
+        {
+          "name": "customer_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "full_name",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "search_name",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "phone",
+          "type": "TEXT"
+        },
+        {
+          "name": "customer_type",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "tax_code",
+          "type": "TEXT"
+        },
+        {
+          "name": "total_debt",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "note",
+          "type": "TEXT"
+        }
+      ],
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "id": "products",
+      "label": "products",
+      "kind": "entity",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:14",
+      "columns": [
+        {
+          "name": "product_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "sku",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "category_id",
+          "type": "INTEGER",
+          "fk": true,
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "search_text",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "base_unit",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "current_cost",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "selling_price",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "stock_qty",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "min_stock_alert",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "location_note",
+          "type": "TEXT"
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "nullable": false
+        }
+      ],
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "id": "invoices",
+      "label": "invoices",
+      "kind": "entity",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:57",
+      "columns": [
+        {
+          "name": "invoice_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "invoice_code",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "parent_invoice_id",
+          "type": "INTEGER",
+          "fk": true
+        },
+        {
+          "name": "version_no",
+          "type": "INTEGER",
+          "nullable": false
+        },
+        {
+          "name": "customer_id",
+          "type": "INTEGER",
+          "fk": true
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "subtotal_amount",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "discount_amount",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "vat_rate",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "vat_amount",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "total_amount",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "paid_amount",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "payment_status",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "record_status",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "note",
+          "type": "TEXT"
+        }
+      ],
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "id": "debt_payments",
+      "label": "debt_payments",
+      "kind": "entity",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:110",
+      "columns": [
+        {
+          "name": "payment_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "customer_id",
+          "type": "INTEGER",
+          "fk": true,
+          "nullable": false
+        },
+        {
+          "name": "amount",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "paid_at",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "note",
+          "type": "TEXT"
+        }
+      ],
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "id": "product_units",
+      "label": "product_units",
+      "kind": "entity",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:34",
+      "columns": [
+        {
+          "name": "unit_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "product_id",
+          "type": "INTEGER",
+          "fk": true,
+          "nullable": false
+        },
+        {
+          "name": "unit_name",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "conversion_rate",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "unit_price",
+          "type": "TEXT",
+          "nullable": false
+        }
+      ],
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "id": "stock_movements",
+      "label": "stock_movements",
+      "kind": "entity",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:96",
+      "columns": [
+        {
+          "name": "movement_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "product_id",
+          "type": "INTEGER",
+          "fk": true,
+          "nullable": false
+        },
+        {
+          "name": "movement_type",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "qty_delta",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "unit_cost",
+          "type": "TEXT"
+        },
+        {
+          "name": "ref_code",
+          "type": "TEXT"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "note",
+          "type": "TEXT"
+        }
+      ],
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "id": "invoice_items",
+      "label": "invoice_items",
+      "kind": "entity",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:81",
+      "columns": [
+        {
+          "name": "item_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "invoice_id",
+          "type": "INTEGER",
+          "fk": true,
+          "nullable": false
+        },
+        {
+          "name": "product_id",
+          "type": "INTEGER",
+          "fk": true,
+          "nullable": false
+        },
+        {
+          "name": "product_name_snapshot",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "unit_name_snapshot",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "conversion_rate",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "quantity",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "unit_price",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "cost_price_at_sale",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "line_total",
+          "type": "TEXT",
+          "nullable": false
+        }
+      ],
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "id": "audit_logs",
+      "label": "audit_logs",
+      "kind": "entity",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:124",
+      "columns": [
+        {
+          "name": "log_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "action_type",
+          "type": "TEXT",
+          "nullable": false
+        },
+        {
+          "name": "ref_code",
+          "type": "TEXT"
+        },
+        {
+          "name": "detail_json",
+          "type": "TEXT"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "nullable": false
+        }
+      ],
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    }
+  ],
+  "edges": [
+    {
+      "from": "products",
+      "to": "categories",
+      "cardinality": "many-to-one",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:17",
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "from": "product_units",
+      "to": "products",
+      "cardinality": "many-to-one",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:36",
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "from": "invoices",
+      "to": "invoices",
+      "cardinality": "many-to-one",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:60",
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "from": "invoices",
+      "to": "customers",
+      "cardinality": "many-to-one",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:62",
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "from": "invoice_items",
+      "to": "invoices",
+      "cardinality": "many-to-one",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:83",
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "from": "invoice_items",
+      "to": "products",
+      "cardinality": "many-to-one",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:84",
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "from": "stock_movements",
+      "to": "products",
+      "cardinality": "many-to-one",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:98",
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "from": "debt_payments",
+      "to": "customers",
+      "cardinality": "many-to-one",
+      "evidence": "db\\migrations\\sqlite\\001_init_schema.sql:112",
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "from": "audit_logs",
+      "to": "invoices",
+      "cardinality": "many-to-one",
+      "style": "async",
+      "label": "ref_code (audit trail)",
+      "evidence": "src\\services\\invoice_service.py:417",
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    },
+    {
+      "from": "invoices",
+      "to": "app_settings",
+      "cardinality": "many-to-one",
+      "style": "async",
+      "label": "store & VietQR config",
+      "evidence": "src\\services\\invoice_service.py:297",
+      "evidence_kind": "code",
+      "evidence_confidence": "documented"
+    }
+  ]
+}
