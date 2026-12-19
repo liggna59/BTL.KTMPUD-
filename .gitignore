@@ -24,6 +24,9 @@ private*
 credentials*.json
 token*.json
 
+# Legacy local synthetic survey CSV (replaced by real N=22 Nghe An survey)
+*du_lieu_khao_sat_gia_dinh_N25.csv
+
 # Legacy local workspace folders & prototype artifacts (not part of ElectroFlow POS v1.0)
 agent-skills-standard/
 agentic-awesome-skills/
