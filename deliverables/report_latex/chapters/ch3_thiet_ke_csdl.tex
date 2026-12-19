@@ -1,0 +1,86 @@
+\chapter{THIẾT KẾ CƠ SỞ DỮ LIỆU QUAN HỆ 3NF, ĐẠI SỐ QUAN HỆ VÀ XML}
+
+\textit{(Ánh xạ Đề cương ET3260 Chương III \& Slide Chương 3b --- Chuẩn đầu ra \texttt{CLO1}, \texttt{CLO2}, \texttt{CLO3}, \texttt{CLO4})}
+
+\section{Mô hình thực thể liên kết (ERD 10 bảng) và ánh xạ sang mô hình quan hệ}
+
+Hệ thống cơ sở dữ liệu cục bộ \textbf{ElectroFlowDB} được thiết kế gồm \textbf{10 bảng quan hệ chuẩn 3NF} kết hợp cấu trúc tự tham chiếu \texttt{parent\_invoice\_id} để quản lý lịch sử phiên bản hóa đơn (\texttt{-R1}, \texttt{-R2}) mà không làm gãy liên kết kế toán:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{fig09_erd_database_3nf.png}
+\caption{Sơ đồ thực thể liên kết (ERD 10 bảng quan hệ chuẩn 3NF) hệ thống ElectroFlow POS}
+\label{fig:erd_10_tables}
+\end{figure}
+
+\section{Chứng minh chuẩn hóa 3NF và Giải trình ngoại lệ Snapshot Pattern}
+
+Áp dụng lý thuyết thiết kế CSDL quan hệ (\textbf{Slide Chương 3b}) để chứng minh lược đồ 10 bảng đạt \textbf{dạng chuẩn 3 (3NF)}, triệt tiêu 4 dị thường (dư thừa, cập nhật, bổ sung, xóa):
+\begin{enumerate}
+    \item \textbf{Đạt 1NF (First Normal Form):} Mọi thuộc tính trong 10 quan hệ đều mang giá trị nguyên tố (atomic), không chứa thuộc tính lặp hay danh sách đa trị. Toàn bộ danh sách dòng hàng của hóa đơn được tách sang quan hệ \texttt{invoice\_items}; các đơn vị quy đổi (\texttt{Cuộn}, \texttt{Hộp}, \texttt{Bó}) được tách khỏi \texttt{products} sang quan hệ \texttt{product\_units}.
+    \item \textbf{Đạt 2NF (Second Normal Form):} Cả 10 bảng đều sử dụng khóa chính đơn (Surrogate Primary Key tự tăng \texttt{INT IDENTITY(1,1)} hoặc \texttt{AUTOINCREMENT}, riêng \texttt{app\_settings} dùng khóa đơn \texttt{setting\_key}). Do khóa chính chỉ có 1 thuộc tính nên không tồn tại bất kỳ phụ thuộc hàm bộ phận nào từ thuộc tính không khóa vào một phần của khóa chính.
+    \item \textbf{Đạt 3NF (Third Normal Form):} Mọi thuộc tính không khóa đều phụ thuộc hàm trực tiếp vào khóa chính, không tồn tại phụ thuộc hàm bắc cầu ($A \rightarrow B \rightarrow C$):
+    \begin{itemize}
+        \item Tên và mô tả nhóm vật tư tách sang \texttt{categories(category\_id, name, description)} thay vì lặp lại trong \texttt{products}.
+        \item Tên, SĐT, mã số thuế và dư nợ khách hàng tách sang \texttt{customers} thay vì lưu lặp trên từng dòng hóa đơn \texttt{invoices}.
+    \end{itemize}
+    \item \textbf{Giải trình ngoại lệ có chủ đích (\emph{Snapshot Pattern}):} Trên bảng \texttt{invoice\_items} có sự xuất hiện của các cột \texttt{product\_name\_snapshot}, \texttt{unit\_name\_snapshot} và \texttt{cost\_price\_at\_sale}. Thoạt nhìn các thuộc tính này giống dư thừa từ bảng \texttt{products}, tuy nhiên về mặt ngữ nghĩa kế toán đây là \textbf{giá trị chụp bất biến tại thời điểm bán} (\emph{point-in-time historical value}): \texttt{products.current\_cost} là giá vốn hiện hành thay đổi mỗi lần nhập hàng mới, còn \texttt{invoice\_items.cost\_price\_at\_sale} chỉ phụ thuộc vào \texttt{item\_id} tại thời điểm giao dịch và không được phép thay đổi khi giá thị trường biến động. Do đó phụ thuộc hàm bắc cầu không tồn tại và báo cáo lãi gộp quá khứ luôn trung thực 100\%.
+\end{enumerate}
+
+Hình~\ref{fig:norm_xml} minh họa trực quan chuỗi phép tách từ sổ bán hàng phi chuẩn (UNF) qua 1NF, 2NF tới 3NF, kèm giải trình Snapshot và cây phân cấp XML thuế được sinh từ lược đồ đã chuẩn hóa:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{fig10_3nf_normalization_xml.png}
+\caption{Phép tách chuẩn hóa UNF $\rightarrow$ 1NF $\rightarrow$ 2NF $\rightarrow$ 3NF và cây XML \texttt{<BangKeBanRa>}}
+\label{fig:norm_xml}
+\end{figure}
+
+\section{Biểu diễn bằng Đại số quan hệ và Mô hình dữ liệu XML}
+
+\subsection{Phép toán Đại số quan hệ (ET3260 Chương III.1.3)}
+
+\begin{itemize}
+    \item \textbf{Truy vấn cảnh báo vật tư sắp hết tồn kho} (\texttt{list\_low\_stock()}):
+    \[
+        R_{\text{canh\_bao}} = \pi_{\text{sku, name, stock\_qty, min\_stock\_alert}} \Big( \sigma_{\text{status}=\text{'ACTIVE'} \;\land\; \text{stock\_qty} \le \text{min\_stock\_alert}}(\text{products}) \Big)
+    \]
+    \item \textbf{Truy vấn dòng bán hàng hiệu lực phục vụ tính doanh thu, giá vốn chụp và lãi gộp}:
+    \[
+        R_{\text{ban\_hang}} = \pi_{\text{invoice\_code, created\_at, product\_name\_snapshot, quantity, unit\_price, cost\_price\_at\_sale, line\_total}} \Big( \sigma_{\text{record\_status}=\text{'ACTIVE'}}(\text{invoices}) \bowtie \text{invoice\_items} \Big)
+    \]
+    \item \textbf{Truy vấn danh sách hóa đơn nợ cần phân bổ FIFO} (\texttt{list\_unpaid\_by\_customer\_fifo()}):
+    \[
+        R_{\text{no\_fifo}} = \pi_{\text{invoice\_id, invoice\_code, created\_at, total\_amount, paid\_amount}} \Big( \sigma_{\text{customer\_id}=c \;\land\; \text{record\_status}=\text{'ACTIVE'} \;\land\; (\text{payment\_status}=\text{'UNPAID'} \lor \text{payment\_status}=\text{'PARTIAL'})}(\text{invoices}) \Big)
+    \]
+\end{itemize}
+
+\subsection{Mô hình dữ liệu bán cấu trúc XML}
+
+Theo nội dung \textbf{ET3260 Chương III (Mô hình dữ liệu XML)}, phân hệ thuế \texttt{src/infra/tax\_exporter.py} sử dụng thư viện \texttt{lxml} để ánh xạ dữ liệu hóa đơn \texttt{ACTIVE} từ quan hệ sang cây phân cấp XML chuẩn UTF-8:
+
+\begin{lstlisting}[language=XML, caption={Cấu trúc tệp XML Bảng kê bán ra chuẩn hóa thuế (<BangKeBanRa>)}]
+<?xml version='1.0' encoding='UTF-8'?>
+<BangKeBanRa version="1.0" kyKeKhai="2026-12">
+  <ThongTinCuaHang>
+    <TenCuaHang>CỬA HÀNG VẬT TƯ ĐIỆN NƯỚC MINH ĐỨC</TenCuaHang>
+    <DiaChi>Số 42 Phố Đại La, Hai Bà Trưng, Hà Nội</DiaChi>
+    <DienThoai>0904.123.456</DienThoai>
+    <MaSoThue>0101234567</MaSoThue>
+  </ThongTinCuaHang>
+  <TongHop>
+    <SoLuongChungTu>2</SoLuongChungTu>
+    <TongTienHang>1438000</TongTienHang>
+    <TongThanhToan>1438000</TongThanhToan>
+  </TongHop>
+  <DanhSachChungTu>
+    <ChungTu>
+      <SoHieu>HD-20261216-0001-R1</SoHieu>
+      <NgayLap>2026-12-16</NgayLap>
+      <TenKhachHang>Anh Hùng Thợ Điện</TenKhachHang>
+      <TongThanhToan>388000</TongThanhToan>
+      <DanhSachHangHoa>...</DanhSachHangHoa>
+    </ChungTu>
+  </DanhSachChungTu>
+</BangKeBanRa>
+\end{lstlisting}

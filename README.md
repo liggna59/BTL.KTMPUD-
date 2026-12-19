@@ -1,191 +1,63 @@
-# Hệ thống Quản lý Bán hàng & Hóa đơn Cửa hàng Vật tư Bán lẻ
+# ElectroFlow POS v1.0 — Hệ thống Quản lý Bán hàng, Kho & Hóa đơn Nội bộ
 
-Ứng dụng web lập hóa đơn bán lẻ cho cửa hàng vật tư xây dựng, thiết bị điện nước, kim khí. Toàn bộ phần mềm đóng gói trong **1 file chạy duy nhất** (`BTKTPMUD.exe`): bấm đúp là trình duyệt tự mở tại `http://localhost:8080`, không cần cài Office, cơ sở dữ liệu hay Internet.
+> **Học phần:** ET3260 – Kỹ thuật Phần mềm Ứng dụng (Trường Điện – Điện tử, Đại học Bách khoa Hà Nội)  
+> **Giảng viên hướng dẫn:** TS. Phạm Doãn Tĩnh  
+> **Kho chứa GitHub:** <https://github.com/liggna59/BTL.KTMPUD->  
+> **Nhóm thực hiện (6 thành viên — mô hình CD):** Nguyễn Thị Linh Giang (`liggna59`), Nguyễn Quỳnh Trang (`cien1710`), Phạm Anh Quân (`phamquan-7706`), Hoàng Bá Tín (`hoangbatin12072006-stack`), Nguyễn Gia Phong (`phongnguyen02`), Đặng Minh Tâm (`DMTam27`).
 
-Được xây dựng theo tài liệu đặc tả [`DAC_TA_YEU_CAU_CHO_DEV_WEB.docx`](DAC_TA_YEU_CAU_CHO_DEV_WEB.docx), **phương án A**: Go `net/http` (chỉ dùng thư viện chuẩn) + HTML5/CSS3/JavaScript thuần + lưu trữ file JSON.
+---
 
-![Màn hình Lập hóa đơn](docs/images/screen-lap-hoa-don.png)
+## 1. Tổng quan & Bối cảnh Khảo sát Thực địa ($N = 22$, Nghệ An)
 
-| Thống kê nhanh | Phiếu in A4 |
-|---|---|
-| ![Thống kê](docs/images/screen-thong-ke.png) | ![In A4](docs/images/screen-in-a4.png) |
+**ElectroFlow POS v1.0** là ứng dụng Desktop Native (`Python 3.11+` + `PySide6`) theo mô hình **Local-First (100% offline)** dành cho cửa hàng/đại lý vật tư điện nước bán lẻ, thiết kế dựa trên kết quả khảo sát thực địa **$N = 22$ cửa hàng tại Thị xã Hoàng Mai – Huyện Quỳnh Lưu, tỉnh Nghệ An** (`deliverables/assets/survey_nghe_an/`):
 
-## Tính năng
+- **72,7%** còn ghi sổ tay/hóa đơn giấy; **50,0%** dùng thêm Excel tự lập; chỉ **9,1%** dùng phần mềm.
+- **100%** (`22/22`) gặp sự cố không tính được lãi thực do giá dây đồng/ống nhựa biến động (**90,9%** biến động theo tuần/tháng).
+- **95,5%** (`21/22`) có nghiệp vụ nhập ĐVT lớn – bán lẻ ĐVT nhỏ (`Cuộn 100m -> mét`) và ưu tiên mô hình **mua đứt 1 lần**.
+- **36,4%** không có Internet ổn định tại quầy (`22,7%` không lắp mạng + `13,6%` chập chờn).
+- **77,3%** chưa cần hoặc không cần phân quyền RBAC trên UI ở `v1.0` -> bảo vệ chống xóa ở tầng CSDL bằng **DCL `DENY DELETE`** & **4 SQLite Trigger**.
+- *Lưu ý:* Phần khảo sát phản hồi sau dùng thử bản `v1.0` đang **được để trống**, chờ tổng hợp sau đợt chạy song song sổ giấy 2 tuần (`Field Testing`).
 
-**Lập hóa đơn (tab mặc định)**
-- Bảng hóa đơn động; thành tiền và tổng tiền tính lại ngay khi gõ, không cần nút "Tính tiền".
-- **Bán khoán trọn gói**: để trống *Số lượng* thì Thành tiền = Đơn giá, không báo lỗi.
-- **Autocomplete** tên hàng từ 1 ký tự, gõ không dấu vẫn tìm được (`ong 21` → *Ống nhựa Tiền Phong D21*); chọn bằng `↑` `↓` `Enter`, tự điền ĐVT + Đơn giá rồi nhảy sang ô Số lượng.
-- Đọc số tiền thành chữ tiếng Việt chuẩn ("Một triệu không trăm lẻ năm nghìn đồng chẵn").
-- **Hoàn tác 50 bước** (`Ctrl + Z`) cho thêm/xóa dòng, sửa giá, làm mới, nạp đơn cũ.
-- Tự sao lưu bản nháp vào trình duyệt; lỡ tải lại trang vẫn khôi phục được hóa đơn đang lập dở.
-- **In A4** trực tiếp từ trình duyệt (`@media print`): Times New Roman, bảng kẻ viền, ngày tháng, ô chữ ký.
-- Đơn giá gõ nhanh: `20k` = 20.000, `1,5tr` = 1.500.000.
+---
 
-**Thư viện hàng hóa**: thêm, sửa, xóa vật tư; hiện trực tiếp lãi gộp và tỷ lệ lãi (%); tìm kiếm tức thời (debounce 200 ms); sắp xếp theo cột. Mặt hàng mới gõ trên hóa đơn được **tự đồng bộ** vào thư viện khi lưu.
+## 2. Năm (5) Nguyên tắc Bất biến & Kiến trúc 4 Tầng
 
-**Lịch sử hóa đơn**: lọc theo tên khách / mã hóa đơn / ngày; Xem chi tiết, **Nạp lại (Sửa)** rồi cập nhật hoặc lưu thành đơn mới, In, Xóa.
+1. **Local-First & Mã hóa đầu cuối:** Lưu cục bộ; sao lưu `.efbak` (`PBKDF2-HMAC-SHA256` 200.000 vòng + `AES-256-GCM`).
+2. **Không RBAC UI v1.0 & Cấm `DELETE` ở tầng CSDL:** SQL Server `DENY DELETE` (`002_dcl_roles.sql`) và 4 SQLite Trigger `DELETE_FORBIDDEN` trên `invoices`, `invoice_items`, `stock_movements`, `audit_logs`.
+3. **Snapshot Pattern:** Chụp cứng `cost_price_at_sale`, `product_name_snapshot`, `unit_name_snapshot` ngay lúc chốt đơn ACID.
+4. **Tách bạch pháp lý:** Tiêu đề chứng từ là `PHIẾU BÁN HÀNG / HÓA ĐƠN BÁN LẺ`; thuế tách riêng sang Excel 2 Sheet (Sheet 1 sạch 12 cột không lộ giá vốn) và XML UTF-8 `<BangKeBanRa>`.
+5. **`decimal.Decimal` + ACID + Lock-Safe Office:** Cấm `float`; xuất `.docx`/`.xlsx` sau khi `COMMIT` và tự lưu hậu tố `_HHMMSS` nếu tệp bị Word/Excel mở khóa.
 
-**Thống kê nhanh**: tổng số hóa đơn, tổng doanh thu, tổng số mặt hàng; biểu đồ doanh thu 7 ngày; top 5 mặt hàng.
+---
 
-**An toàn dữ liệu**
-- Khóa đọc-ghi `sync.RWMutex` + ghi nguyên tử (file `.tmp` → rename): nhiều máy cùng lưu không mất dữ liệu, mất điện không hỏng file.
-- Server tự tính lại mọi số tiền (chống sửa số liệu từ client).
-- Tự sao lưu dữ liệu mỗi ngày vào `data/backups/` (giữ 14 ngày gần nhất).
-- **Chạy ngoại tuyến**: mất kết nối máy chủ vẫn mở được trang (Service Worker), dùng thư viện đã lưu trên máy, lưu tạm hóa đơn (cờ vàng) và tự đồng bộ khi có kết nối lại.
+## 3. Phân chia Công việc Nhóm 6 Thành viên (Quy trình Git 8 bước)
 
-## Chạy phần mềm
+| STT | Thành viên (MSSV) | GitHub | Nhánh `feature/*` | Phân hệ chính |
+| :-: | :--- | :--- | :--- | :--- |
+| 1 | Nguyễn Thị Linh Giang (`202414091`) | `liggna59` | `feature/core-domain-pos-f1` | Trưởng nhóm CD; Khảo sát Nghệ An, BPC/DFD, `src/core/` (Zero I/O) & POS `F1` |
+| 2 | Nguyễn Quỳnh Trang (`202414405`) | `cien1710` | `feature/database-3nf-inventory-f4` | CSDL 10 bảng 3NF (DDL/DCL/Trigger), Dual-Repo & Kho `F4` |
+| 3 | Phạm Anh Quân (`202414325`) | `phamquan-7706` | `feature/export-office-vietqr-f2` | Xuất Word/Excel công thức động, chống khóa file & VietQR `F2` |
+| 4 | Hoàng Bá Tín (`202414398`) | `hoangbatin12072006-stack` | `feature/ui-pyside6-pos-inventory` | Giao diện PySide6 (3 Quy tắc vàng): QSS, `MainWindow`, `PosScreen`, `InventoryScreen` |
+| 5 | Nguyễn Gia Phong (`202414307`) | `phongnguyen02` | `feature/revision-f5-tax-fifo-f3` | Sửa `-R1`/Hủy mềm (`F5`), Thuế 2 Sheet/XML & Gạch nợ FIFO (`F3`) |
+| 6 | Đặng Minh Tâm (`202414361`) | `DMTam27` | `feature/security-testing-packaging` | Bảo mật `.efbak`/`Ed25519`, 48 Test (`pytest-qt`), `PyInstaller`, 14 Sơ đồ & Báo cáo |
 
-### Cách 1: dùng file `.exe` (máy bán hàng)
+Báo cáo tổng kết phân tích và bảng đo lường đóng góp chi tiết (file, LOC, lịch sử `v0.1` + `v1.0`): xem [docs/BAO_CAO_PHAN_TICH_TONG_KET_VA_CONTRIBUTION.md](docs/BAO_CAO_PHAN_TICH_TONG_KET_VA_CONTRIBUTION.md).
 
-1. Build (xem bên dưới) hoặc lấy file `BTKTPMUD.exe` từ mục *Artifacts* của GitHub Actions.
-2. Đặt `BTKTPMUD.exe` cùng thư mục `data/` (lần đầu chạy nếu chưa có, phần mềm tự tạo `data/` trống).
-3. Bấm đúp `BTKTPMUD.exe`: cửa sổ console hiện địa chỉ truy cập, trình duyệt tự mở `http://localhost:8080`.
-4. Các máy khác trong mạng LAN truy cập theo địa chỉ in trên console, VD `http://192.168.1.5:8080`.
+---
 
-> Giữ cửa sổ console mở khi bán hàng. Bấm đúp lần nữa khi phần mềm đang chạy thì chỉ mở thêm trình duyệt.
+## 4. Cài đặt, Chạy ứng dụng & Kiểm thử
 
-### Cách 2: build từ mã nguồn
-
-Yêu cầu: [Go](https://go.dev/dl/) 1.22 trở lên. Không cần thư viện ngoài.
-
-```bat
-:: Windows
-build.bat          :: chạy kiểm thử rồi build bin\BTKTPMUD.exe
-build.bat run      :: build xong chạy luôn
-build.bat zip      :: build xong đóng gói dist\BTKTPMUD-v1.0.0-windows.zip để gửi người khác
+```bash
+pip install -r requirements.txt
+python -m scripts.build_templates
+python -m src.main
 ```
 
-Gói `.zip` chứa thư mục `QuanLyBanHangVatTu` gồm `BTKTPMUD.exe`, thư mục `data` (dữ liệu mẫu), sách hướng dẫn [`HUONG_DAN_SU_DUNG.pdf`](docs/HUONG_DAN_SU_DUNG.pdf) (22 trang, có ảnh chụp màn hình đánh số chú thích) và [`BAT_DAU_NHANH.txt`](docs/BAT_DAU_NHANH.txt). Người nhận chỉ cần giải nén và bấm đúp `BTKTPMUD.exe`.
+Kiểm tra tĩnh, đóng gói báo cáo và chạy kiểm thử tự động:
 
-Sách hướng dẫn được tạo tự động từ [`docs/huong-dan/huong-dan.html`](docs/huong-dan/huong-dan.html). Sau khi sửa giao diện, chụp lại ảnh và xuất lại PDF bằng: `cd tests/e2e && npm install && npm run guide`.
-
-```sh
-# Linux / macOS / Git Bash
-./build.sh         # build bin/BTKTPMUD
-./build.sh all     # build cho Windows, Linux, macOS vào dist/
+```bash
+python -m ruff check src tests scripts
+python -m pytest -q
+python -m scripts.verify_deliverables
+python -m scripts.compute_team_contributions
 ```
-
-Khi phát triển giao diện, chạy trực tiếp với thư mục `web/` để sửa HTML/CSS/JS không cần build lại:
-
-```sh
-go run ./cmd/server -web web
-```
-
-### Tham số dòng lệnh
-
-| Tham số | Mặc định | Ý nghĩa |
-|---|---|---|
-| `-port` | `8080` (hoặc biến môi trường `PORT`) | Cổng HTTP |
-| `-host` | `0.0.0.0` | Địa chỉ lắng nghe; `127.0.0.1` để chỉ cho phép máy này truy cập |
-| `-data` | tự tìm `data/` | Thư mục chứa file dữ liệu JSON. Mặc định tìm `data/` ở thư mục hiện tại, cạnh file exe, rồi thư mục cha của file exe; không có thì tạo mới |
-| `-web` | *(trống)* | Phục vụ giao diện từ thư mục này thay cho bản nhúng trong exe |
-| `-no-browser` | `false` | Không tự mở trình duyệt |
-
-## Phím tắt
-
-| Phím | Chức năng |
-|---|---|
-| `F2` / `Ctrl + Enter` | Thêm dòng hàng mới, focus vào ô Tên hàng |
-| `↑` `↓` `Enter` / `Esc` | Chọn / đóng gợi ý mặt hàng |
-| `Enter` | Sang ô kế tiếp (Tên → ĐVT → SL → Đơn giá → dòng sau) |
-| `Ctrl + Z` | Hoàn tác (tối đa 50 bước) |
-| `Ctrl + Delete` | Xóa dòng đang chọn |
-| `Ctrl + S` / `Ctrl + P` | Lưu / In hóa đơn |
-| `Alt + 1..4` | Chuyển tab |
-
-## Cấu trúc thư mục
-
-```
-├── assets.go                     # Nhúng thư mục web/ vào file exe (go:embed)
-├── cmd/server/
-│   ├── main.go                   # Entrypoint: HTTP server, mở trình duyệt, sao lưu, tắt an toàn
-│   └── console_*.go              # Bật UTF-8 cho console Windows
-├── internal/
-│   ├── handlers/
-│   │   ├── common.go             # Router, middleware, helper JSON
-│   │   ├── product_handler.go    # API sản phẩm CRUD
-│   │   ├── invoice_handler.go    # API hóa đơn, tự đồng bộ thư viện, sinh mã HĐ
-│   │   └── stats_handler.go      # API thống kê & thông tin cửa hàng
-│   ├── models/                   # Product, Invoice, InvoiceItem, Settings + validation
-│   └── utils/
-│       ├── number_to_words.go    # Đọc số thành chữ tiếng Việt
-│       ├── file_storage.go       # Kho JSON an toàn luồng (RWMutex + atomic write) + sao lưu
-│       └── text.go               # Bỏ dấu tiếng Việt, chuẩn hóa tên khách cho mã HĐ
-├── web/
-│   ├── index.html                # Single Page Application 4 tab
-│   ├── css/style.css             # Giao diện responsive + @media print A4
-│   ├── js/
-│   │   ├── utils.js              # Thuật toán lõi: tính tiền, đọc số, Undo stack, định dạng
-│   │   ├── app.js                # Tabs, state, phím tắt, hộp thoại, trạng thái kết nối
-│   │   ├── api.js                # Gọi API + chế độ ngoại tuyến (LocalStorage)
-│   │   ├── invoice.js            # Bảng hóa đơn, Autocomplete, Undo, Lưu, In
-│   │   ├── products.js           # Thư viện vật tư
-│   │   ├── history.js            # Tra cứu, nạp lại, in, xóa hóa đơn
-│   │   └── dashboard.js          # Thống kê nhanh
-│   ├── sw.js                     # Service Worker (mở trang khi mất kết nối)
-│   └── vendor/fontawesome/       # Font Awesome Free (đóng gói sẵn, không cần Internet)
-├── data/
-│   ├── products_data.json        # Thư viện hàng hóa (42 mặt hàng mẫu)
-│   ├── history_data.json         # Lịch sử hóa đơn (4 hóa đơn mẫu)
-│   └── settings.json             # Thông tin cửa hàng in trên hóa đơn
-├── tests/
-│   ├── js/utils.test.js          # Kiểm thử thuật toán phía client (node --test)
-│   ├── testdata/number_words.json# Bộ dữ liệu đọc số dùng chung cho test Go và JS
-│   └── e2e/                      # Kiểm thử nghiệm thu TC01–TC15 trên trình duyệt thật
-├── docs/                         # Tài liệu API, biên bản nghiệm thu, sơ đồ
-├── build.bat / build.sh          # Script build
-└── .github/workflows/ci.yml      # CI: test + build + E2E
-```
-
-## REST API
-
-Chi tiết request/response: [`docs/API.md`](docs/API.md).
-
-| Phương thức | Đường dẫn | Mục đích |
-|---|---|---|
-| `GET` | `/api/products` | Danh sách thư viện vật tư |
-| `POST` | `/api/products` | Thêm mặt hàng |
-| `GET` / `PUT` / `DELETE` | `/api/products/:id` | Xem / sửa / xóa mặt hàng |
-| `GET` | `/api/invoices?search=&date=` | Lịch sử hóa đơn (mới nhất trước) |
-| `POST` | `/api/invoices` | Lưu hóa đơn mới (tự tính tiền, đọc chữ, sinh mã, đồng bộ thư viện) |
-| `GET` / `PUT` / `DELETE` | `/api/invoices/:id` | Xem / cập nhật / xóa hóa đơn |
-| `GET` | `/api/stats` | Số liệu thống kê nhanh |
-| `GET` / `PUT` | `/api/settings` | Thông tin cửa hàng in trên hóa đơn |
-| `GET` | `/api/health` | Kiểm tra kết nối |
-
-`PUT /api/invoices/:id`, `/api/stats`, `/api/settings`, `/api/health` là phần mở rộng ngoài đặc tả, phục vụ chức năng "Nạp lại → Cập nhật đơn", tab Thống kê, tiêu đề phiếu in và phát hiện mất kết nối.
-
-## Kiểm thử
-
-```sh
-go test ./internal/...              # 21 test backend (gồm test 60 request ghi đồng thời)
-node --test "tests/js/*.test.js"    # 10 test thuật toán phía client
-
-# Kiểm thử nghiệm thu E2E (cần build trước; dùng Edge/Chrome có sẵn trên máy)
-cd tests/e2e
-npm install
-npm test                            # 28 kiểm tra, gồm đủ TC01–TC15
-```
-
-Kết quả nghiệm thu: [`docs/NGHIEM_THU.md`](docs/NGHIEM_THU.md).
-
-## Dữ liệu
-
-- Dữ liệu lưu trong `data/*.json`, định dạng đúng theo mục 2 của đặc tả. Có thể mở xem bằng trình soạn thảo bất kỳ.
-- Muốn bắt đầu với dữ liệu trống: tắt phần mềm, xóa `data/history_data.json` (và/hoặc `products_data.json`); lần chạy sau phần mềm tự tạo file rỗng.
-- Khôi phục: chép file từ `data/backups/YYYYMMDD/` đè vào `data/` khi phần mềm đã tắt.
-- Nếu sửa tay file JSON khi phần mềm đang chạy, phần mềm tự nạp lại; nếu file bị sai định dạng, phần mềm báo lỗi và giữ nguyên dữ liệu cũ.
-
-## Kiến trúc
-
-| Kiến trúc 3 lớp | Mô hình dữ liệu |
-|---|---|
-| ![3 lớp](docs/images/01-kien-truc-3-lop.png) | ![ERD](docs/images/02-erd.png) |
-
-Luồng lưu hóa đơn: [sequence diagram](docs/images/05-sequence-luu-hoa-don.png) · Quy trình lập hóa đơn & bán khoán: [activity diagram](docs/images/04-activity-lap-hoa-don.png)
-
-## Thư viện bên thứ ba
-
-- [Font Awesome Free 6.7.2](https://fontawesome.com) (icon: CC BY 4.0, font: SIL OFL 1.1, code: MIT), đóng gói trong `web/vendor/fontawesome/`.
-- Backend chỉ dùng thư viện chuẩn của Go.
