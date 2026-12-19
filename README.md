@@ -1,0 +1,63 @@
+# ElectroFlow POS v1.0 — Hệ thống Quản lý Bán hàng, Kho & Hóa đơn Nội bộ
+
+> **Học phần:** ET3260 – Kỹ thuật Phần mềm Ứng dụng (Trường Điện – Điện tử, Đại học Bách khoa Hà Nội)  
+> **Giảng viên hướng dẫn:** TS. Phạm Doãn Tĩnh  
+> **Kho chứa GitHub:** <https://github.com/liggna59/BTL.KTMPUD->  
+> **Nhóm thực hiện (6 thành viên — mô hình CD):** Nguyễn Thị Linh Giang (`liggna59`), Nguyễn Quỳnh Trang (`cien1710`), Phạm Anh Quân (`phamquan-7706`), Hoàng Bá Tín (`hoangbatin12072006-stack`), Nguyễn Gia Phong (`phongnguyen02`), Đặng Minh Tâm (`DMTam27`).
+
+---
+
+## 1. Tổng quan & Bối cảnh Khảo sát Thực địa ($N = 22$, Nghệ An)
+
+**ElectroFlow POS v1.0** là ứng dụng Desktop Native (`Python 3.11+` + `PySide6`) theo mô hình **Local-First (100% offline)** dành cho cửa hàng/đại lý vật tư điện nước bán lẻ, thiết kế dựa trên kết quả khảo sát thực địa **$N = 22$ cửa hàng tại Thị xã Hoàng Mai – Huyện Quỳnh Lưu, tỉnh Nghệ An** (`deliverables/assets/survey_nghe_an/`):
+
+- **72,7%** còn ghi sổ tay/hóa đơn giấy; **50,0%** dùng thêm Excel tự lập; chỉ **9,1%** dùng phần mềm.
+- **100%** (`22/22`) gặp sự cố không tính được lãi thực do giá dây đồng/ống nhựa biến động (**90,9%** biến động theo tuần/tháng).
+- **95,5%** (`21/22`) có nghiệp vụ nhập ĐVT lớn – bán lẻ ĐVT nhỏ (`Cuộn 100m -> mét`) và ưu tiên mô hình **mua đứt 1 lần**.
+- **36,4%** không có Internet ổn định tại quầy (`22,7%` không lắp mạng + `13,6%` chập chờn).
+- **77,3%** chưa cần hoặc không cần phân quyền RBAC trên UI ở `v1.0` -> bảo vệ chống xóa ở tầng CSDL bằng **DCL `DENY DELETE`** & **4 SQLite Trigger**.
+- *Lưu ý:* Phần khảo sát phản hồi sau dùng thử bản `v1.0` đang **được để trống**, chờ tổng hợp sau đợt chạy song song sổ giấy 2 tuần (`Field Testing`).
+
+---
+
+## 2. Năm (5) Nguyên tắc Bất biến & Kiến trúc 4 Tầng
+
+1. **Local-First & Mã hóa đầu cuối:** Lưu cục bộ; sao lưu `.efbak` (`PBKDF2-HMAC-SHA256` 200.000 vòng + `AES-256-GCM`).
+2. **Không RBAC UI v1.0 & Cấm `DELETE` ở tầng CSDL:** SQL Server `DENY DELETE` (`002_dcl_roles.sql`) và 4 SQLite Trigger `DELETE_FORBIDDEN` trên `invoices`, `invoice_items`, `stock_movements`, `audit_logs`.
+3. **Snapshot Pattern:** Chụp cứng `cost_price_at_sale`, `product_name_snapshot`, `unit_name_snapshot` ngay lúc chốt đơn ACID.
+4. **Tách bạch pháp lý:** Tiêu đề chứng từ là `PHIẾU BÁN HÀNG / HÓA ĐƠN BÁN LẺ`; thuế tách riêng sang Excel 2 Sheet (Sheet 1 sạch 12 cột không lộ giá vốn) và XML UTF-8 `<BangKeBanRa>`.
+5. **`decimal.Decimal` + ACID + Lock-Safe Office:** Cấm `float`; xuất `.docx`/`.xlsx` sau khi `COMMIT` và tự lưu hậu tố `_HHMMSS` nếu tệp bị Word/Excel mở khóa.
+
+---
+
+## 3. Phân chia Công việc Nhóm 6 Thành viên (Quy trình Git 8 bước)
+
+| STT | Thành viên (MSSV) | GitHub | Nhánh `feature/*` | Phân hệ chính |
+| :-: | :--- | :--- | :--- | :--- |
+| 1 | Nguyễn Thị Linh Giang (`202414091`) | `liggna59` | `feature/core-domain-pos-f1` | Trưởng nhóm CD; Khảo sát Nghệ An, BPC/DFD, `src/core/` (Zero I/O) & POS `F1` |
+| 2 | Nguyễn Quỳnh Trang (`202414405`) | `cien1710` | `feature/database-3nf-inventory-f4` | CSDL 10 bảng 3NF (DDL/DCL/Trigger), Dual-Repo & Kho `F4` |
+| 3 | Phạm Anh Quân (`202414325`) | `phamquan-7706` | `feature/export-office-vietqr-f2` | Xuất Word/Excel công thức động, chống khóa file & VietQR `F2` |
+| 4 | Hoàng Bá Tín (`202414398`) | `hoangbatin12072006-stack` | `feature/ui-pyside6-pos-inventory` | Giao diện PySide6 (3 Quy tắc vàng): QSS, `MainWindow`, `PosScreen`, `InventoryScreen` |
+| 5 | Nguyễn Gia Phong (`202414307`) | `phongnguyen02` | `feature/revision-f5-tax-fifo-f3` | Sửa `-R1`/Hủy mềm (`F5`), Thuế 2 Sheet/XML & Gạch nợ FIFO (`F3`) |
+| 6 | Đặng Minh Tâm (`202414361`) | `DMTam27` | `feature/security-testing-packaging` | Bảo mật `.efbak`/`Ed25519`, 48 Test (`pytest-qt`), `PyInstaller`, 14 Sơ đồ & Báo cáo |
+
+Báo cáo tổng kết phân tích và bảng đo lường đóng góp chi tiết (file, LOC, lịch sử `v0.1` + `v1.0`): xem [docs/BAO_CAO_PHAN_TICH_TONG_KET_VA_CONTRIBUTION.md](docs/BAO_CAO_PHAN_TICH_TONG_KET_VA_CONTRIBUTION.md).
+
+---
+
+## 4. Cài đặt, Chạy ứng dụng & Kiểm thử
+
+```bash
+pip install -r requirements.txt
+python -m scripts.build_templates
+python -m src.main
+```
+
+Kiểm tra tĩnh, đóng gói báo cáo và chạy kiểm thử tự động:
+
+```bash
+python -m ruff check src tests scripts
+python -m pytest -q
+python -m scripts.verify_deliverables
+python -m scripts.compute_team_contributions
+```
