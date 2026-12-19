@@ -1,0 +1,236 @@
+/* ElectroFlow POS v1.0 — High-Contrast QSS Theme (minimum font-size >= 14px) */
+
+QWidget {
+    font-family: "Segoe UI";
+    font-size: 15px;
+    color: #111827;
+    background-color: #f8fafc;
+}
+
+QMainWindow, QDialog {
+    background-color: #f8fafc;
+}
+
+#sidebar {
+    background-color: #1f2937;
+    min-width: 220px;
+    max-width: 240px;
+    border-right: 1px solid #111827;
+}
+
+QLabel#brandTitle {
+    color: #f8fafc;
+    font-size: 18px;
+    font-weight: bold;
+    padding: 14px 12px;
+    background-color: transparent;
+}
+
+QPushButton#navButton {
+    background-color: #1f2937;
+    color: #e5e7eb;
+    font-size: 17px;
+    font-weight: 600;
+    min-height: 52px;
+    text-align: left;
+    padding: 10px 16px;
+    border: none;
+    border-left: 4px solid transparent;
+}
+
+QPushButton#navButton:hover {
+    background-color: #374151;
+    color: #ffffff;
+}
+
+QPushButton#navButton:checked {
+    background-color: #0f766e;
+    color: #ffffff;
+    border-left: 4px solid #f59e0b;
+}
+
+QLabel#readOnlyBanner {
+    background-color: #b91c1c;
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: bold;
+    padding: 10px 14px;
+}
+
+QLabel#screenTitle {
+    font-size: 20px;
+    font-weight: bold;
+    color: #0f172a;
+    padding: 4px 0px;
+}
+
+QLabel#totalLabel {
+    font-size: 30px;
+    font-weight: bold;
+    color: #8b0000;
+    padding: 6px 8px;
+    background-color: #fff7ed;
+    border: 2px solid #fdba74;
+    border-radius: 6px;
+}
+
+QLabel#debtLabel {
+    font-size: 16px;
+    font-weight: bold;
+    color: #7c2d12;
+}
+
+QLabel#shortcutBar {
+    font-size: 15px;
+    font-weight: 600;
+    color: #0f172a;
+    padding: 4px 8px;
+    background-color: #e2e8f0;
+}
+
+QLineEdit, QComboBox, QDateEdit, QTextEdit {
+    background-color: #ffffff;
+    border: 2px solid #cbd5e1;
+    border-radius: 5px;
+    padding: 6px 10px;
+    font-size: 15px;
+    min-height: 30px;
+}
+
+QLineEdit:focus, QComboBox:focus, QDateEdit:focus {
+    border: 2px solid #0284c7;
+}
+
+QLineEdit[invalid="true"] {
+    border: 2px solid #dc2626;
+    background-color: #fee2e2;
+}
+
+QPushButton {
+    background-color: #e2e8f0;
+    color: #0f172a;
+    border: 1px solid #94a3b8;
+    border-radius: 5px;
+    padding: 8px 14px;
+    font-size: 15px;
+    font-weight: 600;
+    min-height: 34px;
+}
+
+QPushButton:hover {
+    background-color: #cbd5e1;
+}
+
+QPushButton:disabled {
+    background-color: #e5e7eb;
+    color: #9ca3af;
+    border-color: #d1d5db;
+}
+
+QPushButton#btnSaveXlsx, QPushButton#btnSaveDocx, QPushButton#btnSaveBoth {
+    font-size: 16px;
+    font-weight: bold;
+    min-height: 44px;
+    color: #ffffff;
+    border: none;
+}
+
+QPushButton#btnSaveXlsx {
+    background-color: #15803d;
+}
+
+QPushButton#btnSaveXlsx:hover {
+    background-color: #166534;
+}
+
+QPushButton#btnSaveDocx {
+    background-color: #1d4ed8;
+}
+
+QPushButton#btnSaveDocx:hover {
+    background-color: #1e40af;
+}
+
+QPushButton#btnSaveBoth {
+    background-color: #0f766e;
+}
+
+QPushButton#btnSaveBoth:hover {
+    background-color: #115e59;
+}
+
+QPushButton#btnSaveXlsx:disabled,
+QPushButton#btnSaveDocx:disabled,
+QPushButton#btnSaveBoth:disabled {
+    background-color: #9ca3af;
+    color: #f3f4f6;
+}
+
+QPushButton#btnDanger {
+    background-color: #dc2626;
+    color: #ffffff;
+    border: none;
+}
+
+QPushButton#btnDanger:hover {
+    background-color: #b91c1c;
+}
+
+QTableWidget {
+    background-color: #ffffff;
+    alternate-background-color: #f1f5f9;
+    gridline-color: #cbd5e1;
+    font-size: 15px;
+    selection-background-color: #bae6fd;
+    selection-color: #0f172a;
+}
+
+QHeaderView::section {
+    background-color: #e2e8f0;
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: bold;
+    padding: 8px;
+    border: 1px solid #cbd5e1;
+}
+
+QListWidget#searchPopup {
+    background-color: #ffffff;
+    border: 2px solid #0284c7;
+    font-size: 15px;
+}
+
+QListWidget#searchPopup::item {
+    padding: 8px 10px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+QListWidget#searchPopup::item:selected {
+    background-color: #0284c7;
+    color: #ffffff;
+}
+
+QGroupBox {
+    font-size: 16px;
+    font-weight: bold;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    margin-top: 12px;
+    padding-top: 12px;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 10px;
+    padding: 0 6px;
+}
+
+QCheckBox {
+    font-size: 15px;
+    spacing: 8px;
+}
+
+QStatusBar {
+    background-color: #e2e8f0;
+    font-size: 15px;
+}
