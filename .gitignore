@@ -1,35 +1,73 @@
-# File chạy sau khi build
-/bin/
-/dist/
-*.exe
-*.exe~
+# Local build outputs & caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+build/
+dist/
+logs/
+*.log
 
-# Bộ cài / thư mục Go tải về để build (không đưa lên git)
-/go*.windows-amd64/
-/go*.linux-amd64/
-/go*.darwin-*/
-*.zip
-*.tar.gz
+# Local runtime state & secrets (NEVER commit)
+config.env
+*.db
+*.db-wal
+*.db-shm
+*.efbak
+*.key
+*.hex
+*.pem
+private*
+credentials*.json
+token*.json
 
-# Dữ liệu sinh ra khi chạy
-/data/backups/
-/data/*.tmp
-
-# Kiểm thử E2E
-/tests/e2e/node_modules/
-/tests/e2e/out/
-/tests/e2e/.e2e-data/
-
-# Go
-*.test
-*.out
-coverage.*
-
-# Hệ điều hành / IDE
-.DS_Store
-Thumbs.db
-desktop.ini
-.vscode/
-.idea/
-~$*.docx
-/tests/e2e/.guide-data/
+# Legacy local workspace folders & prototype artifacts (not part of ElectroFlow POS v1.0)
+agent-skills-standard/
+agentic-awesome-skills/
+antigravity-skills/
+awesome-design-md/
+biome/
+claude-skills/
+cli/
+cmd/
+cn_screen_translator/
+data/
+ecc/
+internal/
+project-layout/
+quan-ly-ban-hang/
+skills/
+ui-ux-pro-max-skill/
+web/
+web-luyen-tap/
+go.mod
+main.go
+qlbanhang.exe
+run_dev.py
+build_dev_spec_docx.py
+build_full_word_doc.py
+build_srs_word_doc.py
+create_drawio_and_png.py
+generate_diagrams.py
+generate_html_report.py
+generate_individual_usecases.py
+generate_minimalist_diagrams.py
+generate_more_diagrams.py
+generate_more_minimalist.py
+generate_powerpoint.py
+update_zips.py
+BTKTPMUD_Docs_All_In_One.zip
+BTKTPMUD_Quan_Ly_Ban_Hang_Full.zip
+Tuan_1_Mo_ta_de_tai_quan_ly_ban_hang*.docx
+docs/0*.md
+docs/BAO_CAO_DAC_TA_*
+docs/BAO_CAO_DO_AN_*
+docs/BAO_CAO_TONG_HOP_*
+docs/DAC_TA_YEU_CAU_*
+docs/SLIDES_*
+docs/slides_presentation.tex
+docs/README.md
+docs/images/
