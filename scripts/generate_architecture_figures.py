@@ -540,8 +540,8 @@ def gen_fig01_incremental_4p() -> Path:
         "sys_eng",
         (1955, 175, 3090, 415),
         "CHUẨN BỊ HỆ THỐNG & LỌC PHẠM VI (S48–49)",
-        "• BPE (N=25): 64% sổ giấy, 80% chủ tự bán -> chốt 5 nguyên tắc Local-First.\n"
-        "• SPE & MoSCoW: Chốt 5 khối MVP (F1–F5 >=76%), bỏ RBAC UI (24%), tách v2.0.\n"
+        "• BPE (N=22, Nghệ An): 72,7% sổ giấy, 95,5% mua đứt -> chốt 5 nguyên tắc Local-First.\n"
+        "• SPE & MoSCoW: Chốt 5 khối MVP (F1–F5), bỏ RBAC UI (22,7%), tách AI OCR sang v2.0.\n"
         "• Phản hồi Bản mẫu (Prototyping): Thử nghiệm cùng chủ quầy ở mỗi cuối vòng.",
         NAVY,
         BLUE_BG,

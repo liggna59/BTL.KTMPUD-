@@ -104,10 +104,10 @@
   \begin{column}{0.48\textwidth}
     \sectionlead{HUSTRed}{Hạn chế của quản lý truyền thống}
     \begin{itemize}\scriptsize\setlength{\itemsep}{4pt}
-      \alertitem{\textbf{Danh mục lớn \& biến động giá:} 81,8\% có 300--3.000+ mã; 90,9\% biến động giá nhập theo tuần/tháng; 100\% không tính được lãi thực.}
-      \alertitem{\textbf{Sai sót khi lập đơn dài:} 81,8\% mất $\ge 2$ phút lập đơn 10--15 món; dễ cộng sai hoặc nhập trùng hàng.}
-      \alertitem{\textbf{Khó tra cứu/sửa đơn cũ:} 72,7\% mất $\ge 5$ phút hoặc thất lạc đơn 1--3 tháng; 81,8\% tìm theo tên/SĐT khách.}
-      \alertitem{\textbf{Mạng \& rào cản SaaS:} 36,4\% mạng quầy không ổn định; 95,5\% chuộng mua đứt 1 lần, ngại Cloud hãng (77,3\%).}
+      \alertitem{\textbf{Danh mục đa ĐVT \& biến động giá:} Nhập cuộn/hộp, bán lẻ mét/cái; giá đồng/nhựa đổi liên tục gây sai lệch lãi thực.}
+      \alertitem{\textbf{Sai sót khi lập đơn dài:} Đơn thợ thầu 10--15 món ghi tay dễ cộng nhầm tiền hoặc nhập trùng mặt hàng.}
+      \alertitem{\textbf{Khó tra cứu \& sửa đơn cũ:} Mất nhiều thời gian lục sổ giấy khi thợ đổi trả vật tư hoặc đối chiếu công nợ.}
+      \alertitem{\textbf{Rào cản phần mềm SaaS:} Mạng tại quầy không ổn định; chủ hộ ngại phí thuê bao tháng và lộ doanh thu Cloud.}
     \end{itemize}
   \end{column}
   \begin{column}{0.49\textwidth}
@@ -129,31 +129,32 @@
   \begin{column}{0.48\textwidth}
     \sectionlead{HUSTBlue}{Đối tượng sử dụng \& BPE}
     \begin{itemize}\scriptsize\setlength{\itemsep}{4.5pt}
-      \practiceitem{\textbf{Chủ cửa hàng (Hoàng Mai -- Quỳnh Lưu, Nghệ An):} 81,8\% $\ge 30$ tuổi; 77,3\% hộ gia đình tự vận hành; 72,7\% máy tính cơ bản.}
-      \practiceitem{\textbf{Thao tác bàn phím nhanh:} PySide6 native, chữ to dấu chấm hàng nghìn (81,8\% ưu tiên), phím tắt \texttt{F1--F9} cố định.}
-      \practiceitem{\textbf{Hoạt động 100\% Offline:} Đáp ứng 36,4\% cửa hàng mạng yếu/không có mạng cố định tại quầy.}
+      \practiceitem{\textbf{Chủ hộ gia đình trực tiếp đứng quầy:} Độ tuổi trung niên tại Hoàng Mai -- Quỳnh Lưu (Nghệ An), thao tác máy tính cơ bản.}
+      \practiceitem{\textbf{Ưu tiên nhìn rõ \& phím tắt nhanh:} PySide6 cổ điển cỡ chữ $\ge 14\text{px}$, tổng tiền \texttt{30px} tách dấu chấm, phím tắt \texttt{F1--F9} cố định.}
+      \practiceitem{\textbf{Vận hành độc lập 100\% Offline:} Không phụ thuộc Internet hay máy quét mã vạch tại quầy.}
     \end{itemize}
   \end{column}
   \begin{column}{0.49\textwidth}
     \sectionlead{HUSTRed}{Biện luận bỏ RBAC UI \& Tách v2.0}
     \begin{itemize}\scriptsize\setlength{\itemsep}{4.5pt}
-      \practiceitem{\textbf{Thực tế 1 máy quầy:} 77,3\% chưa cần/không cần RBAC (chỉ 22,7\% rất cần); bỏ đăng nhập để mở máy bán ngay.}
-      \successitem{\textbf{Bảo vệ bất biến ở tầng dưới:} Dù không đăng nhập, DCL \texttt{DENY DELETE} và Trigger chặn tuyệt đối việc xóa hóa đơn/kho.}
-      \practiceitem{\textbf{Đặt sẵn hook cho v2.0:} 77,3\% nhận báo giá qua ảnh Zalo -- sẵn sàng nối AI OCR vào \texttt{Excel 7 cột}.}
+      \practiceitem{\textbf{Tối giản cho mô hình 1 máy quầy:} Bỏ màn hình đăng nhập phân quyền trên UI để mở máy bán hàng tức thì.}
+      \successitem{\textbf{Bảo vệ bất biến ở tầng CSDL:} Dùng DCL \texttt{DENY DELETE} và SQLite Trigger chặn tuyệt đối lệnh xóa lịch sử tài chính.}
+      \practiceitem{\textbf{Mở sẵn cổng nối v2.0:} Chuẩn hóa nhập kho \texttt{Excel 7 cột} để sẵn sàng tích hợp AI OCR đọc ảnh báo giá Zalo.}
     \end{itemize}
   \end{column}
 \end{columns}
 \end{frame}
 
 % SLIDE 5
-\begin{frame}[shrink=3]{Khảo Sát Thực Địa Hoàng Mai -- Quỳnh Lưu, Nghệ An ($N=22$)}
+\begin{frame}[shrink=3]{Khảo Sát Thực Địa Nghệ An ($N=22$): Thực Trạng \& Mô Hình Ưu Tiên}
 \begin{columns}[T,onlytextwidth]
   \begin{column}{0.49\textwidth}
-    \sectionlead{HUSTBlue}{Phương thức ghi chép hiện tại (\%, chọn nhiều)}
+    \sectionlead{HUSTBlue}{Công cụ quản lý hiện tại (\%, chọn nhiều)}
     \begin{tikzpicture}
       \begin{axis}[
-        xbar, width=\linewidth, height=4.3cm,
-        bar width=12pt, xmin=0, xmax=92,
+        xbar, width=\linewidth, height=4.4cm,
+        bar width=14pt, xmin=0, xmax=92,
+        ymin=0.4, ymax=3.6,
         ytick={1,2,3},
         yticklabels={Phần mềm, Excel tự lập, Sổ tay / giấy},
         yticklabel style={font=\scriptsize},
@@ -167,71 +168,67 @@
     \end{tikzpicture}
   \end{column}
   \begin{column}{0.49\textwidth}
-    \sectionlead{HUSTRed}{Mô hình vận hành \& Chi phí ưu tiên (\%)}
+    \sectionlead{HUSTRed}{Rào cản SaaS \& Mô hình ưu tiên (\%)}
     \begin{tikzpicture}
       \begin{axis}[
-        xbar, width=\linewidth, height=4.3cm,
-        bar width=11pt, xmin=0, xmax=112,
-        ytick={1,2,3,4},
-        yticklabels={Thuê bao tháng, GĐ tự vận hành, Chưa/K cần RBAC, Mua đứt 1 lần},
+        xbar, width=\linewidth, height=4.4cm,
+        bar width=14pt, xmin=0, xmax=114,
+        ymin=0.4, ymax=3.6,
+        ytick={1,2,3},
+        yticklabels={Mạng quầy yếu / k lắp, Ngại Cloud hãng, Mua đứt 1 lần},
         yticklabel style={font=\scriptsize},
         xticklabel style={font=\scriptsize},
         nodes near coords={\pgfmathprintnumber{\pgfplotspointmeta}\%},
         nodes near coords style={font=\scriptsize\bfseries, color=DarkText},
         axis lines*=left, major grid style={dashed, gray!30}, xmajorgrids
       ]
-      \addplot[fill=AccentGreen!85!black, draw=none] coordinates {(95.5,4) (77.3,3) (77.3,2) (4.5,1)};
+      \addplot[fill=AccentGreen!85!black, draw=none] coordinates {(95.5,3) (77.3,2) (36.4,1)};
       \end{axis}
     \end{tikzpicture}
   \end{column}
 \end{columns}
-\vspace{3pt}
-\noindent\textbf{\textcolor{HUSTBlue}{Kết luận ($N=22$):}} {\scriptsize \textbf{72,7\%} ghi sổ giấy; \textbf{72,7\%} mất $\ge 5$p tìm đơn cũ; \textbf{100\%} không tính được lãi thực; \textbf{95,5\%} chọn \textbf{mua đứt 1 lần}; \textbf{phản hồi sau dùng thử v1.0 để trống} chờ Field Test 2 tuần.}
+\vspace{4pt}
+\noindent\textbf{\textcolor{HUSTBlue}{Kết luận:}} {\scriptsize Dữ liệu thực địa định hình kiến trúc \textbf{Desktop Local-First 100\% Offline} và bản quyền \textbf{mua đứt} (phản hồi sau dùng thử \texttt{v1.0} để trống chờ Field Test).}
 \end{frame}
 
 % SLIDE 6
-\begin{frame}[shrink=3]{Phân Tích Nhu Cầu \& Lọc Tính Năng Theo MoSCoW ($N=22$, Nghệ An)}
+\begin{frame}[shrink=3]{Chọn Lọc Yêu Cầu Cốt Lõi Theo MoSCoW ($N=22$)}
 \begin{center}
 \begin{tikzpicture}
   \begin{axis}[
-    xbar, width=0.86\linewidth, height=5.6cm,
-    bar width=7.2pt, xmin=0, xmax=115,
-    ymin=0.3, ymax=12.7,
+    xbar, width=0.88\linewidth, height=5.5cm,
+    bar width=10.5pt, xmin=0, xmax=115,
+    ymin=0.3, ymax=7.7,
     xlabel={\scriptsize Tỷ lệ cửa hàng xác nhận nhu cầu / đánh giá mức 4--5 [\%]},
-    ytick={1,2,3,4,5,6,7,8,9,10,11,12},
+    ytick={1,2,3,4,5,6,7},
     yticklabels={
-      RBAC UI (rất cần),
-      Xuất bảng kê thuế,
-      Sửa HĐ linh hoạt,
-      Ẩn giá vốn Ctrl+H,
-      Phím tắt mép dưới,
-      In giấy + gửi Zalo,
-      Gợi ý tự động giá/tồn,
-      Bán nợ thợ / chữ to,
-      Tìm hàng không dấu,
-      Cảnh báo tồn thấp,
-      Quy đổi ĐVT / Mua đứt,
-      Chống trùng / Lãi thực
+      Phân quyền đăng nhập RBAC UI,
+      Xuất bảng kê Excel kê khai thuế (F3),
+      Sửa HĐ linh hoạt Lưu đè / -R1 (F5),
+      Ghi \& đối chiếu nợ thợ thầu (F3),
+      Tìm hàng gõ không dấu [F2] (F1),
+      Quy đổi ĐVT lớn -- bán lẻ nhỏ (F4),
+      Tính lãi thực theo giá vốn lúc bán
     },
     yticklabel style={font=\scriptsize},
     xticklabel style={font=\scriptsize},
     nodes near coords={\pgfmathprintnumber{\pgfplotspointmeta}\%},
-    nodes near coords style={font=\tiny\bfseries, color=DarkText},
+    nodes near coords style={font=\scriptsize\bfseries, color=DarkText},
     axis lines*=left, major grid style={dashed, gray!30}, xmajorgrids
   ]
   \addplot[fill=HUSTBlue, draw=none] coordinates {
-    (100,12) (95.5,11) (95.5,10) (86.4,9) (81.8,8) (77.3,7)
+    (100,7) (95.5,6) (86.4,5) (81.8,4)
   };
   \addplot[fill=AccentOrange, draw=none] coordinates {
-    (68.2,6) (68.2,5) (63.6,4) (54.5,3) (40.9,2)
+    (54.5,3) (40.9,2)
   };
   \addplot[fill=gray!65, draw=none] coordinates {(22.7,1)};
-  \draw[dashed, thick, HUSTRed] (axis cs:70,0.4) -- (axis cs:70,12.6);
+  \draw[dashed, thick, HUSTRed] (axis cs:70,0.4) -- (axis cs:70,7.6);
   \end{axis}
 \end{tikzpicture}
 \end{center}
 \vspace{-4pt}
-\centering\scriptsize\textcolor{HUSTBlue}{\textbf{Must-have cốt lõi ($\ge 70\%$)}} \quad|\quad \textcolor{AccentOrange}{\textbf{Tích hợp sớm vào MVP (41--68\%)}} \quad|\quad \textcolor{gray}{\textbf{Bỏ ở UI v1.0 (RBAC: 22,7\%)}}
+\centering\scriptsize\textcolor{HUSTBlue}{\textbf{Must-have cốt lõi ($\ge 70\%$)}} \quad|\quad \textcolor{AccentOrange}{\textbf{Tích hợp sớm vào MVP (41--55\%)}} \quad|\quad \textcolor{gray}{\textbf{Bỏ ở UI v1.0 (RBAC: 22,7\%)}}
 \end{frame}
 
 % SLIDE 7

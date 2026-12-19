@@ -43,60 +43,59 @@ def pack_overleaf_zip(src_dir: Path, zip_path: Path) -> Path:
 
 
 def _generate_survey_charts(tmp_dir: Path) -> tuple[Path, Path]:
-    """Render survey N=25 and MoSCoW bar charts for Word and PowerPoint decks."""
+    """Render selected survey N=22 (Nghe An) and MoSCoW charts for Word and PowerPoint decks."""
     plt.rcParams["font.sans-serif"] = ["DejaVu Sans", "Segoe UI", "Arial"]
     plt.rcParams["axes.unicode_minus"] = False
 
-    # Chart 1: Recording method & Cost model (Real survey N=22, Hoang Mai - Quynh Luu, Nghe An)
+    # Chart 1: 6 key context indicators (Real survey N=22, Hoang Mai - Quynh Luu, Nghe An)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.0), dpi=180)
     labels1 = ["Phần mềm", "Excel tự lập", "Sổ tay / giấy"]
     vals1 = [9.1, 50.0, 72.7]
-    bars1 = ax1.barh(labels1, vals1, color="#00338D")
+    bars1 = ax1.barh(labels1, vals1, color="#00338D", height=0.52)
     ax1.set_xlim(0, 92)
-    ax1.set_title("Công cụ ghi chép (%, chọn nhiều, N=22)", fontsize=10.5, fontweight="bold")
-    ax1.bar_label(bars1, fmt="%.1f%%", padding=3, fontsize=9)
+    ax1.set_title("Công cụ quản lý hiện tại (%, chọn nhiều)", fontsize=10.8, fontweight="bold")
+    ax1.bar_label(bars1, fmt="%.1f%%", padding=4, fontsize=9.5, fontweight="bold")
+    ax1.tick_params(axis="both", labelsize=9.5)
     ax1.grid(axis="x", linestyle="--", alpha=0.4)
 
-    labels2 = ["Thuê bao tháng", "Gia đình tự bán", "Chưa/K cần RBAC", "Mua đứt 1 lần"]
-    vals2 = [4.5, 77.3, 77.3, 95.5]
-    bars2 = ax2.barh(labels2, vals2, color="#10B981")
+    labels2 = ["Mạng quầy yếu / k lắp", "Ngại Cloud hãng", "Mua đứt 1 lần"]
+    vals2 = [36.4, 77.3, 95.5]
+    bars2 = ax2.barh(labels2, vals2, color="#10B981", height=0.52)
     ax2.set_xlim(0, 114)
-    ax2.set_title("Mô hình vận hành & Chi phí ưu tiên (%)", fontsize=10.5, fontweight="bold")
-    ax2.bar_label(bars2, fmt="%.1f%%", padding=3, fontsize=9)
+    ax2.set_title("Rào cản SaaS & Mô hình ưu tiên (%)", fontsize=10.8, fontweight="bold")
+    ax2.bar_label(bars2, fmt="%.1f%%", padding=4, fontsize=9.5, fontweight="bold")
+    ax2.tick_params(axis="both", labelsize=9.5)
     ax2.grid(axis="x", linestyle="--", alpha=0.4)
     fig.tight_layout()
     chart1 = tmp_dir / "survey_n22_nghe_an.png"
     fig.savefig(chart1)
     plt.close(fig)
 
-    # Chart 2: MoSCoW feature ranking (Real survey N=22, Hoang Mai - Quynh Luu, Nghe An)
-    fig2, ax = plt.subplots(figsize=(9.5, 4.5), dpi=180)
+    # Chart 2: 7 single-purpose MoSCoW decision bars (Real survey N=22, Nghe An)
+    fig2, ax = plt.subplots(figsize=(9.8, 4.6), dpi=180)
     feats = [
-        "RBAC UI (rất cần)",
-        "Xuất bảng kê thuế",
-        "Sửa HĐ linh hoạt",
-        "Ẩn giá vốn Ctrl+H",
-        "Phím tắt mép dưới",
-        "In giấy + gửi Zalo",
-        "Gợi ý tự động giá/tồn",
-        "Bán nợ thợ / chữ to",
-        "Tìm hàng không dấu",
-        "Cảnh báo tồn thấp",
-        "Quy đổi ĐVT / Mua đứt",
-        "Chống trùng / Lãi thực",
+        "Phân quyền đăng nhập RBAC UI",
+        "Xuất bảng kê Excel kê khai thuế (F3)",
+        "Sửa HĐ linh hoạt Lưu đè / -R1 (F5)",
+        "Ghi & đối chiếu nợ thợ thầu (F3)",
+        "Tìm hàng gõ không dấu [F2] (F1)",
+        "Quy đổi ĐVT lớn – bán lẻ nhỏ (F4)",
+        "Tính lãi thực theo giá vốn lúc bán",
     ]
-    pcts = [22.7, 40.9, 54.5, 63.6, 68.2, 68.2, 77.3, 81.8, 86.4, 95.5, 95.5, 100.0]
+    pcts = [22.7, 40.9, 54.5, 81.8, 86.4, 95.5, 100.0]
     colors = ["#94A3B8" if v < 40 else "#D97706" if v < 70 else "#00338D" for v in pcts]
-    bars = ax.barh(feats, pcts, color=colors)
-    ax.axvline(70, color="#BA0C2F", linestyle="--", linewidth=1.5, label="Ngưỡng Must-have 70%")
+    bars = ax.barh(feats, pcts, color=colors, height=0.58)
+    ax.axvline(70, color="#BA0C2F", linestyle="--", linewidth=1.6, label="Ngưỡng Must-have 70%")
     ax.set_xlim(0, 116)
     ax.set_title(
-        "Phân tích nhu cầu theo MoSCoW (N = 22, Hoàng Mai - Quỳnh Lưu, Nghệ An)",
-        fontsize=10.5,
+        "Chọn lọc yêu cầu cốt lõi theo MoSCoW (N = 22, Nghệ An)",
+        fontsize=11.5,
         fontweight="bold",
     )
-    ax.bar_label(bars, fmt="%.1f%%", padding=3, fontsize=8.5)
-    ax.legend(loc="lower right", fontsize=8.5)
+    ax.set_xlabel("Tỷ lệ cửa hàng xác nhận nhu cầu / đánh giá mức 4–5 (%)", fontsize=9.8)
+    ax.bar_label(bars, fmt="%.1f%%", padding=4, fontsize=9.5, fontweight="bold")
+    ax.tick_params(axis="both", labelsize=9.8)
+    ax.legend(loc="lower right", fontsize=9.2)
     ax.grid(axis="x", linestyle="--", alpha=0.4)
     fig2.tight_layout()
     chart2 = tmp_dir / "moscow_n22_nghe_an.png"
@@ -451,7 +450,7 @@ def build_word_report(out_docx: Path, chart1: Path, chart2: Path) -> Path:
             [
                 "CLO2",
                 "Thu thập, phân tích yêu cầu chức năng, dữ liệu, hành vi",
-                "Khảo sát N=25, MoSCoW, 5 nguyên tắc bất biến, F1-F5",
+                "Khảo sát N=22 (Nghệ An), MoSCoW, 5 nguyên tắc bất biến, F1-F5",
             ],
             [
                 "CLO3",
@@ -667,12 +666,16 @@ def build_powerpoint_deck(out_pptx: Path, chart1: Path, chart2: Path) -> Path:
     text_slide(
         3,
         "Thực Trạng Vận Hành & 5 Nguyên Tắc Bất Biến",
-        "Hạn chế của ghi chép sổ giấy",
+        "Hạn chế của quản lý truyền thống",
         [
-            "81,8% kinh doanh 300–3.000+ mã; 90,9% biến động giá nhập; 100% sai lãi thực.",
-            "81,8% mất >= 2 phút lập đơn 10–15 món; dễ cộng sai hoặc nhập trùng.",
-            "72,7% mất >= 5 phút / thất lạc đơn cũ; 81,8% tìm theo tên/SĐT khách.",
-            "36,4% mạng quầy không ổn định; 95,5% chọn mua đứt 1 lần, ngại Cloud.",
+            "Danh mục đa ĐVT & biến động giá: nhập cuộn/hộp, bán lẻ mét/cái; "
+            "giá đồng/nhựa đổi liên tục gây sai lệch lãi thực.",
+            "Sai sót khi lập đơn dài: đơn thợ thầu 10–15 món ghi tay dễ cộng nhầm tiền "
+            "hoặc nhập trùng mặt hàng.",
+            "Khó tra cứu & sửa đơn cũ: mất nhiều thời gian lục sổ giấy khi thợ đổi trả "
+            "vật tư hoặc đối chiếu công nợ.",
+            "Rào cản phần mềm SaaS: mạng tại quầy không ổn định; chủ hộ ngại phí "
+            "thuê bao tháng và lộ doanh thu Cloud.",
         ],
         "5 Nguyên tắc bất biến ElectroFlow POS",
         [
@@ -686,23 +689,29 @@ def build_powerpoint_deck(out_pptx: Path, chart1: Path, chart2: Path) -> Path:
     text_slide(
         4,
         "Chân Dung Người Dùng & Biện Luận Phạm Vi v1.0",
-        "Chủ cửa hàng (Hoàng Mai – Quỳnh Lưu, Nghệ An)",
+        "Đối tượng sử dụng & BPE",
         [
-            "81,8% >= 30 tuổi; 77,3% gia đình tự vận hành; 72,7% máy tính cơ bản.",
-            "Giao diện cổ điển PySide6 cỡ chữ >= 14px, dấu chấm hàng nghìn (81,8%).",
-            "Chạy 100% offline — đáp ứng 36,4% cửa hàng mạng yếu/không cố định.",
+            "Chủ hộ gia đình trực tiếp đứng quầy: độ tuổi trung niên tại Hoàng Mai – "
+            "Quỳnh Lưu (Nghệ An), thao tác máy tính cơ bản.",
+            "Ưu tiên nhìn rõ & phím tắt nhanh: PySide6 cổ điển cỡ chữ >= 14px, "
+            "tổng tiền 30px tách dấu chấm, phím tắt F1–F9 cố định.",
+            "Vận hành độc lập 100% Offline: không phụ thuộc Internet hay máy quét "
+            "mã vạch tại quầy.",
         ],
-        "Biện luận bỏ RBAC UI & Hook v2.0",
+        "Biện luận bỏ RBAC UI & Tách v2.0",
         [
-            "77,3% chưa cần/không cần RBAC UI (22,7% rất cần) -> bỏ đăng nhập.",
-            "Toàn vẹn tài chính bảo vệ ở SQL Server DCL & SQLite Trigger.",
-            "77,3% nhận báo giá qua ảnh Zalo -> hook Excel 7 cột cho AI OCR v2.0.",
+            "Tối giản cho mô hình 1 máy quầy: bỏ màn hình đăng nhập phân quyền trên UI "
+            "để mở máy bán hàng tức thì.",
+            "Bảo vệ bất biến ở tầng CSDL: dùng DCL DENY DELETE và SQLite Trigger "
+            "chặn tuyệt đối lệnh xóa lịch sử tài chính.",
+            "Mở sẵn cổng nối v2.0: chuẩn hóa nhập kho Excel 7 cột để sẵn sàng tích hợp "
+            "AI OCR đọc ảnh báo giá Zalo.",
         ],
     )
 
     # Slide 5: Chart 1
     s5 = prs.slides.add_slide(blank)
-    _ppt_header(s5, "Khảo Sát Thực Địa Hoàng Mai – Quỳnh Lưu, Nghệ An (N=22)", 5)
+    _ppt_header(s5, "Khảo Sát Thực Địa Nghệ An (N=22): Thực Trạng & Mô Hình Ưu Tiên", 5)
     s5.shapes.add_picture(str(chart1), Inches(0.6), Inches(1.2), width=Inches(12.1))
     _ppt_bullets(
         s5,
@@ -710,17 +719,17 @@ def build_powerpoint_deck(out_pptx: Path, chart1: Path, chart2: Path) -> Path:
         5.9,
         12.1,
         1.1,
-        "Kết luận chính (phản hồi sau dùng thử v1.0 để trống chờ Field Test 2 tuần)",
+        "Kết luận",
         [
-            "72,7% ghi sổ giấy • 100% không tính được lãi thực • 95,5% chọn mua đứt • "
-            "77,3% chưa/không cần RBAC ở v1.0.",
+            "Dữ liệu thực địa định hình kiến trúc Desktop Local-First 100% Offline và bản quyền "
+            "mua đứt (phản hồi sau dùng thử v1.0 để trống chờ Field Test).",
         ],
         navy,
     )
 
     # Slide 6: Chart 2
     s6 = prs.slides.add_slide(blank)
-    _ppt_header(s6, "Phân Tích Nhu Cầu & Lọc Tính Năng Theo MoSCoW (N=22, Nghệ An)", 6)
+    _ppt_header(s6, "Chọn Lọc Yêu Cầu Cốt Lõi Theo MoSCoW (N=22)", 6)
     s6.shapes.add_picture(str(chart2), Inches(1.0), Inches(1.05), width=Inches(11.3))
 
     def fig_slide(no: int, title: str, fname: str) -> None:

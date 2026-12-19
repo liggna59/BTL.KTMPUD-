@@ -56,14 +56,14 @@ Công thức trọng số minh bạch từ `scripts/compute_team_contributions.p
 
 | STT | Thành viên (MSSV) | GitHub | Nhánh `feature/*` | Commit | File | LOC v1.0 | Commit v0.1 | Tác giả / Co-author (Git) | Đóng góp (%) |
 | :-: | :--- | :--- | :--- | :--- | --: | --: | --: | --: | --: |
-| 1 | **Nguyễn Thị Linh Giang** (`202414091`) | `liggna59` | `feature/core-domain-pos-f1` | `6829f59` | 54 | 2716 | 1 | 15 / 0 | **16.2%** |
+| 1 | **Nguyễn Thị Linh Giang** (`202414091`) | `liggna59` | `feature/core-domain-pos-f1` | `6829f59` | 54 | 2716 | 1 | 19 / 0 | **16.2%** |
 | 2 | **Nguyễn Quỳnh Trang** (`202414405`) | `cien1710` | `feature/database-3nf-inventory-f4` | `1640e42` | 16 | 4296 | 0 | 0 / 1 | **13.7%** |
-| 3 | **Phạm Anh Quân** (`202414325`) | `phamquan-7706` | `feature/export-office-vietqr-f2` | `9f983fc` | 19 | 4768 | 0 | 0 / 1 | **15.3%** |
+| 3 | **Phạm Anh Quân** (`202414325`) | `phamquan-7706` | `feature/export-office-vietqr-f2` | `9f983fc` | 19 | 4768 | 0 | 0 / 1 | **15.4%** |
 | 4 | **Hoàng Bá Tín** (`202414398`) | `hoangbatin12072006-stack` | `feature/ui-pyside6-pos-inventory` | `90c0153` | 33 | 3806 | 0 | 0 / 1 | **14.8%** |
-| 5 | **Nguyễn Gia Phong** (`202414307`) | `phongnguyen02` | `feature/revision-f5-tax-fifo-f3` | `3a2ab29` | 34 | 3142 | 3 | 3 / 1 | **16.9%** |
-| 6 | **Đặng Minh Tâm** (`202414361`) | `DMTam27` | `feature/security-testing-packaging` | `dee9e81` | 54 | 3915 | 4 | 4 / 1 | **23.1%** |
+| 5 | **Nguyễn Gia Phong** (`202414307`) | `phongnguyen02` | `feature/revision-f5-tax-fifo-f3` | `3a2ab29` | 33 | 3139 | 3 | 3 / 2 | **16.8%** |
+| 6 | **Đặng Minh Tâm** (`202414361`) | `DMTam27` | `feature/security-testing-packaging` | `dee9e81` | 54 | 3924 | 4 | 4 / 1 | **23.1%** |
 
-**Tổng cộng:** `210` tệp phân quyền độc lập (0 trùng lặp), `22.643` LOC, **`100.0%`**.
+**Tổng cộng:** `209` tệp phân quyền độc lập (0 trùng lặp), `22.649` LOC, **`100.0%`**.
 
 ---
 
