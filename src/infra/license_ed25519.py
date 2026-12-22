@@ -23,6 +23,10 @@ EMBEDDED_PUBLIC_KEY_BYTES = bytes.fromhex(
     "e424b9a05541d4893373279c3231615b46cc25ca210059fd41f05fc0c0aaba09"
 )
 
+# Signed portable evaluation license constants (Ed25519 signature & expiry still enforced)
+PORTABLE_EVAL_MACHINE_ID = "ANY-MACHINE-DEMO"
+PORTABLE_EVAL_EDITION = "EVAL_DEMO"
+
 
 class LicensePayload(BaseModel):
     """Canonical payload signed inside ``license.key``."""
@@ -116,7 +120,11 @@ def verify_license_bytes(
     except (ValueError, InvalidSignature) as exc:
         raise AppError(ErrorCode.ERR_LICENSE_INVALID) from exc
 
-    if payload.machine_id.upper() != expected_machine_id.strip().upper():
+    is_portable_eval = (
+        payload.machine_id.upper() == PORTABLE_EVAL_MACHINE_ID
+        and payload.edition.upper() == PORTABLE_EVAL_EDITION
+    )
+    if not is_portable_eval and payload.machine_id.upper() != expected_machine_id.strip().upper():
         raise AppError(ErrorCode.ERR_LICENSE_INVALID)
 
     if payload.expires_at:

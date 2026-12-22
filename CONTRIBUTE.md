@@ -44,7 +44,7 @@ python -m src.main
 Ứng dụng sẽ tự động:
 1. Tạo tệp CSDL cục bộ `data/ban_hang.db` (SQLite WAL), chạy schema 10 bảng + 4 trigger chống xóa và nạp sẵn **9 nhóm hàng**, 10 mặt hàng mẫu, 3 khách hàng mẫu và thông tin cửa hàng mặc định.
 2. Kiểm tra và tái tạo 3 tệp mẫu trong `assets/templates/` nếu thiếu.
-3. Mở giao diện ở **chế độ Chỉ đọc (Read-Only)** vì khóa `license.key` gắn với từng `MachineID` riêng và không được đưa lên GitHub. Bạn vẫn xem đầy đủ danh mục, lịch sử hóa đơn và xuất lại chứng từ; để mở khóa ghi mới, hãy nạp tệp `license.key` hợp lệ tương ứng `MachineID` tại mục **Sao lưu & Cài đặt**.
+3. Mở giao diện với đầy đủ quyền ghi nhờ tệp `license.key` ký số `Ed25519` dạng dùng thử/chấm bài đa máy (`EVAL_DEMO`, HSD `31/12/2027`) đính kèm sẵn ở thư mục gốc (chỉ chứa payload công khai + chữ ký số, **không** có khóa bí mật). Để kiểm thử cơ chế **Chỉ đọc (Read-Only)**, chỉ cần đổi 1 byte trong `license.key` hoặc tạm di chuyển tệp này rồi chạy lại ứng dụng; bản triển khai thương mại (`PRO_V1`) vẫn khóa cứng theo `MachineID` từng máy.
 
 Tùy chọn dùng **SQL Server 2022 Express LocalDB**: sao chép `config.env.example` thành `%LOCALAPPDATA%\QuanLyBanHang\config.env`, đặt `DB_PROVIDER=sqlserver` và chạy DDL/DCL trong `db/migrations/sqlserver/`.
 
@@ -99,7 +99,7 @@ python -m scripts.build_exe --skip-tests
 ## 5. Quy tắc Bảo mật & Dữ liệu Không Được Commit
 
 Tuyệt đối **không** thêm hoặc đẩy các tệp sau lên GitHub:
-- Khóa bí mật & giấy phép: `.secrets/`, `*.key`, `*.hex`, `*.pem`, `private*`, `credentials*.json`, `token*.json`.
+- Khóa bí mật & thông tin xác thực: `.secrets/`, `*.hex`, `*.pem`, `private*`, `credentials*.json`, `token*.json` (riêng `license.key` dạng `EVAL_DEMO` chỉ chứa chữ ký công khai `Ed25519`, không chứa khóa bí mật).
 - Dữ liệu chạy thực tế & cấu hình máy cá nhân: `config.env`, `data/`, `*.db`, `*.db-wal`, `*.db-shm`, `*.efbak`, `HoaDon/`, `logs/`, `*.log`.
 - Sản phẩm build & tài liệu nội bộ không thuộc mã nguồn ứng dụng: `build/`, `dist/`, `deliverables/`, `QuanLyBanHang_v1.0_FINAL/`.
 

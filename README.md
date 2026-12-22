@@ -58,7 +58,8 @@ python -m src.main
 ```
 
 - Khi khởi chạy lần đầu trên máy mới, ứng dụng tự tạo `data/ban_hang.db` (SQLite WAL), khởi tạo 10 bảng + 4 trigger chống xóa, nạp sẵn **9 nhóm hàng** và 10 vật tư mẫu, đồng thời tự kiểm tra/tạo 3 tệp mẫu trong `assets/templates/`.
-- Do khóa bản quyền `license.key` gắn với từng `MachineID` và **không** được đưa lên GitHub, bản clone mới mở ở **chế độ Chỉ đọc (Read-Only)**: vẫn xem đầy đủ danh mục, lịch sử hóa đơn và xuất lại chứng từ; để mở khóa ghi mới, nạp `license.key` hợp lệ tương ứng `MachineID` tại màn hình **Sao lưu & Cài đặt**.
+- Kho mã nguồn và bản đóng gói `.exe` đã kèm sẵn tệp `license.key` ký số `Ed25519` dạng dùng thử/đánh giá đa máy (`edition: EVAL_DEMO`, HSD `31/12/2027`) để giảng viên và người kiểm thử mở lên dùng ngay đầy đủ chức năng ghi/bán hàng trên bất kỳ máy Windows nào (chỉ chứa chữ ký công khai, **không** chứa khóa bí mật `private.key.hex`).
+- Cơ chế bảo vệ chữ ký số `Ed25519` vẫn hoạt động đầy đủ: nếu sửa dù chỉ 1 byte trong `license.key` hoặc xóa tệp này, ứng dụng lập tức chuyển sang **chế độ Chỉ đọc (Read-Only)** (vẫn xem lịch sử và xuất lại hóa đơn cũ). Bản triển khai thực tế (`edition: PRO_V1`) khóa cứng theo `MachineID` từng máy và có thể nạp tại màn hình **Sao lưu & Cài đặt**.
 - Một số cập nhật mới trên nhánh `SP-final`: ẩn nhập tay `SKU` (tự sinh mã nội bộ `VT-...`), thêm nút **`[Ctrl+S]` Chỉ lưu (không xuất file)**, thêm nút **`+ Thêm nhóm`** (9 nhóm hàng mặc định), đổi tên tệp hóa đơn thành `{Customer_Slug}_{DD-MM-YYYY}[_R{n}][_02].{ext}`, tự mở Word/Excel sau khi xuất (`AUTO_OPEN_EXPORTED_FILE=true`), siết chuẩn VietQR (`STK 4–19`, `62/08 ≤ 25`), và sửa race condition SQL Server bằng `sp_getapplock`.
 
 Kiểm tra tĩnh, chạy toàn bộ 55 ca kiểm thử tự động và đóng gói Windows `.exe`:

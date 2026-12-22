@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from src.core.errors import AppError, ErrorCode
 from src.infra.license_ed25519 import (
     EMBEDDED_PUBLIC_KEY_BYTES,
+    PORTABLE_EVAL_EDITION,
     LicensePayload,
     get_current_machine_id,
     verify_license_bytes,
@@ -62,13 +63,18 @@ class LicenseService:
                 public_key_bytes=self._public_key_bytes,
                 today=today,
             )
+            if payload.edition.upper() == PORTABLE_EVAL_EDITION:
+                exp_note = f", HSD: {payload.expires_at}" if payload.expires_at else ""
+                msg = f"Bản quyền đánh giá/dùng thử hợp lệ cho {payload.store_name}{exp_note}."
+            else:
+                msg = f"Bản quyền hợp lệ cho {payload.store_name} ({payload.edition})."
             return LicenseStatusDTO(
                 is_valid=True,
                 read_only=False,
                 machine_id=self._machine_id,
                 payload=payload,
                 error_code=None,
-                message=f"Bản quyền hợp lệ cho {payload.store_name} ({payload.edition}).",
+                message=msg,
             )
         except AppError as exc:
             return LicenseStatusDTO(

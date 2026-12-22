@@ -18,6 +18,7 @@ config.env
 *.db-shm
 *.efbak
 *.key
+!license.key
 *.hex
 *.pem
 private*

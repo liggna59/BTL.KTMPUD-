@@ -25,7 +25,12 @@ from src.core.errors import AppError, ErrorCode
 from src.core.models import CartItemDTO, CreateInvoiceRequest, ProductDTO
 from src.infra.crypto_aes import EFBAK_MAGIC, decrypt_efbak_bytes, encrypt_efbak_bytes
 from src.infra.invoice_exporter import InvoiceExporter
-from src.infra.license_ed25519 import compute_machine_id
+from src.infra.license_ed25519 import (
+    EMBEDDED_PUBLIC_KEY_BYTES,
+    PORTABLE_EVAL_EDITION,
+    PORTABLE_EVAL_MACHINE_ID,
+    compute_machine_id,
+)
 from src.infra.logger import redact_sensitive, setup_logger
 from src.infra.template_builder import (
     ensure_debt_statement_docx_template,
@@ -874,6 +879,58 @@ def test_security_efbak_backup_restore_ed25519_license_and_logging(
     assert expired_status.read_only is True
     assert expired_status.error_code == ErrorCode.ERR_LICENSE_INVALID
     assert "electroflow" not in expired_status.message.lower()
+
+    # Portable EVAL_DEMO license unlocks any MachineID, still rejects tamper/expiry/wrong edition
+    eval_bytes = sign_license(
+        priv_raw,
+        machine_id=PORTABLE_EVAL_MACHINE_ID,
+        store_name="Cửa hàng Tuyên Ninh",
+        issued_at="2026-12-22",
+        expires_at="2027-12-31",
+        edition=PORTABLE_EVAL_EDITION,
+    )
+    eval_path = tmp_path / "eval_license.key"
+    eval_path.write_bytes(eval_bytes)
+    for other_mid in (
+        compute_machine_id("LECTURER-PC-1", "MB-1", "UUID-1"),
+        compute_machine_id("REVIEWER-PC-2", "MB-2", "UUID-2"),
+    ):
+        eval_svc = LicenseService(public_key_bytes=pub_raw, machine_id=other_mid)
+        eval_status = eval_svc.check_license(eval_path, today=date(2026, 12, 22))
+        assert eval_status.is_valid is True and eval_status.read_only is False
+        expired_eval = eval_svc.check_license(eval_path, today=date(2028, 1, 1))
+        assert expired_eval.read_only is True
+        assert expired_eval.error_code == ErrorCode.ERR_LICENSE_INVALID
+
+    # Flip 1 byte in EVAL_DEMO license -> must still fall back to Read-Only
+    bad_eval = bytearray(eval_bytes)
+    sig_idx = bad_eval.index(b'"signature"') + 20
+    bad_eval[sig_idx] = ord("Z") if bad_eval[sig_idx] != ord("Z") else ord("W")
+    eval_path.write_bytes(bytes(bad_eval))
+    assert other_lic_svc.check_license(eval_path, today=date(2026, 12, 22)).read_only is True
+
+    # PRO_V1 must NOT accept ANY-MACHINE-DEMO wildcard
+    pro_wild = sign_license(
+        priv_raw,
+        machine_id=PORTABLE_EVAL_MACHINE_ID,
+        store_name="Cửa hàng Tuyên Ninh",
+        issued_at="2026-12-22",
+        expires_at="2027-12-31",
+        edition="PRO_V1",
+    )
+    pro_wild_path = tmp_path / "pro_wild.key"
+    pro_wild_path.write_bytes(pro_wild)
+    assert other_lic_svc.check_license(pro_wild_path, today=date(2026, 12, 22)).read_only is True
+
+    # Shipped repository license.key verifies against EMBEDDED_PUBLIC_KEY_BYTES on any PC
+    shipped_license = Path(__file__).resolve().parents[2] / "license.key"
+    assert shipped_license.is_file()
+    reviewer_svc = LicenseService(
+        public_key_bytes=EMBEDDED_PUBLIC_KEY_BYTES,
+        machine_id=compute_machine_id("ANY-GRADER-CPU", "ANY-BOARD", "ANY-UUID"),
+    )
+    shipped_status = reviewer_svc.check_license(shipped_license, today=date(2026, 12, 22))
+    assert shipped_status.is_valid is True and shipped_status.read_only is False
 
     # 4. Logger redaction & 14-day file output
     redacted = redact_sensitive(

@@ -72,6 +72,7 @@ def main() -> None:
     sign_p.add_argument("--machine-id", required=True)
     sign_p.add_argument("--store-name", required=True)
     sign_p.add_argument("--expires-at", default=None)
+    sign_p.add_argument("--edition", default="PRO_V1")
     sign_p.add_argument("--out", type=Path, required=True)
 
     args = parser.parse_args()
@@ -85,6 +86,7 @@ def main() -> None:
             machine_id=args.machine_id,
             store_name=args.store_name,
             expires_at=args.expires_at,
+            edition=args.edition,
         )
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_bytes(signed)

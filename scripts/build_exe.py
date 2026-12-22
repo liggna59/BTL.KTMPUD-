@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import ast
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -144,7 +145,11 @@ def main(argv: list[str] | None = None) -> int:
 
     subprocess.run([sys.executable, "-m", "PyInstaller", *pyinstaller_args], check=True)
     if not args.onefile:
-        verify_dist_bundle(Path("dist") / APP_NAME)
+        bundle_dir = Path("dist") / APP_NAME
+        root_license = Path("license.key")
+        if root_license.is_file():
+            shutil.copy2(root_license, bundle_dir / "license.key")
+        verify_dist_bundle(bundle_dir)
     else:
         exe_file = Path("dist") / f"{APP_NAME}.exe"
         if not exe_file.is_file():
