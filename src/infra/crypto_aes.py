@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 
 EFBAK_MAGIC = b"EFBAK"
 EFBAK_VERSION = b"\x01"
@@ -27,7 +27,7 @@ _AAD = EFBAK_MAGIC + EFBAK_VERSION
 def derive_key(password: str, salt: bytes) -> bytes:
     """Derive a 32-byte AES-256 key using PBKDF2-HMAC-SHA256 (200,000 iterations)."""
     if len(salt) != SALT_SIZE:
-        raise ElectroFlowError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
+        raise AppError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
     kdf = PBKDF2HMAC(
         algorithm=hashes.SHA256(),
         length=KEY_SIZE,
@@ -42,7 +42,7 @@ def encrypt_efbak_bytes(plaintext: bytes, password: str) -> bytes:
     ``[MAGIC 5B "EFBAK"] + [VER 1B 0x01] + [SALT 16B] + [NONCE 12B] + [CIPHERTEXT + 16B TAG]``.
     """
     if not password:
-        raise ElectroFlowError(
+        raise AppError(
             ErrorCode.ERR_INVALID_INPUT,
             "Mật khẩu sao lưu không được để trống.",
         )
@@ -56,12 +56,12 @@ def encrypt_efbak_bytes(plaintext: bytes, password: str) -> bytes:
 def decrypt_efbak_bytes(blob: bytes, password: str) -> bytes:
     """Verify header, authenticate GCM tag, and decrypt ``.efbak`` bytes."""
     if not password or len(blob) < _MIN_BLOB_SIZE:
-        raise ElectroFlowError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
+        raise AppError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
 
     magic = blob[:5]
     version = blob[5:6]
     if magic != EFBAK_MAGIC or version != EFBAK_VERSION:
-        raise ElectroFlowError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
+        raise AppError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
 
     salt = blob[6 : 6 + SALT_SIZE]
     nonce = blob[6 + SALT_SIZE : _HEADER_SIZE]
@@ -71,7 +71,7 @@ def decrypt_efbak_bytes(blob: bytes, password: str) -> bytes:
     try:
         return AESGCM(key).decrypt(nonce, ciphertext_with_tag, _AAD)
     except InvalidTag as exc:
-        raise ElectroFlowError(ErrorCode.ERR_BACKUP_AUTH_FAILED) from exc
+        raise AppError(ErrorCode.ERR_BACKUP_AUTH_FAILED) from exc
 
 
 def encrypt_file_to_efbak(src_path: Path, dst_path: Path, password: str) -> Path:
@@ -88,7 +88,7 @@ def encrypt_file_to_efbak(src_path: Path, dst_path: Path, password: str) -> Path
 def decrypt_efbak_to_file(efbak_path: Path, dst_path: Path, password: str) -> Path:
     """Decrypt ``efbak_path`` into a verified file at ``dst_path`` atomically."""
     if not efbak_path.exists():
-        raise ElectroFlowError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
+        raise AppError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
     blob = efbak_path.read_bytes()
     plaintext = decrypt_efbak_bytes(blob, password)
     dst_path.parent.mkdir(parents=True, exist_ok=True)

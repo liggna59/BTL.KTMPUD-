@@ -1,4 +1,4 @@
-# ElectroFlow POS v1.0 — Hệ thống Quản lý Bán hàng, Kho & Hóa đơn Nội bộ
+# Hệ thống Quản lý Bán hàng, Kho & Hóa đơn Nội bộ v1.0
 
 > **Học phần:** ET3260 – Kỹ thuật Phần mềm Ứng dụng (Trường Điện – Điện tử, Đại học Bách khoa Hà Nội)  
 > **Giảng viên hướng dẫn:** TS. Phạm Doãn Tĩnh  
@@ -9,7 +9,7 @@
 
 ## 1. Tổng quan & Bối cảnh Khảo sát Thực địa ($N = 22$, Nghệ An)
 
-**ElectroFlow POS v1.0** là ứng dụng Desktop Native (`Python 3.11+` + `PySide6`) theo mô hình **Local-First (100% offline)** dành cho cửa hàng/đại lý vật tư điện nước bán lẻ, thiết kế dựa trên kết quả khảo sát thực địa **$N = 22$ cửa hàng tại Thị xã Hoàng Mai – Huyện Quỳnh Lưu, tỉnh Nghệ An**:
+**Hệ thống Quản lý Bán hàng, Kho & Hóa đơn Nội bộ v1.0** là ứng dụng Desktop Native (`Python 3.11+` + `PySide6`) theo mô hình **Local-First (100% offline)** dành cho cửa hàng/đại lý vật tư điện nước bán lẻ, thiết kế dựa trên kết quả khảo sát thực địa **$N = 22$ cửa hàng tại Thị xã Hoàng Mai – Huyện Quỳnh Lưu, tỉnh Nghệ An**:
 
 - **72,7%** còn ghi sổ tay/hóa đơn giấy; **50,0%** dùng thêm Excel tự lập; chỉ **9,1%** dùng phần mềm.
 - **100%** (`22/22`) gặp sự cố không tính được lãi thực do giá dây đồng/ống nhựa biến động (**90,9%** biến động theo tuần/tháng).
@@ -39,22 +39,36 @@
 | 3 | Phạm Anh Quân (`202414325`) | `phamquan-7706` | `feature/export-office-vietqr-f2` | Xuất Word/Excel công thức động, chống khóa file & VietQR `F2` |
 | 4 | Hoàng Bá Tín (`202414398`) | `hoangbatin12072006-stack` | `feature/ui-pyside6-pos-inventory` | Giao diện PySide6 (3 Quy tắc vàng): QSS, `MainWindow`, `PosScreen`, `InventoryScreen` |
 | 5 | Nguyễn Gia Phong (`202414307`) | `phongnguyen02` | `feature/revision-f5-tax-fifo-f3` | Sửa `-R1`/Hủy mềm (`F5`), Thuế 2 Sheet/XML & Gạch nợ FIFO (`F3`) |
-| 6 | Đặng Minh Tâm (`202414361`) | `DMTam27` | `feature/security-testing-packaging` | Bảo mật `.efbak`/`Ed25519`, 48 Test (`pytest-qt`), `PyInstaller` & CI |
+| 6 | Đặng Minh Tâm (`202414361`) | `DMTam27` | `feature/security-testing-packaging` | Bảo mật `.efbak`/`Ed25519`, 55 Test (`SQLite`, `SQL Server`, `pytest-qt`), `PyInstaller` & CI |
+
+Chi tiết phân công cân bằng theo từng chức năng chính và quy trình làm việc nhóm xem tại [CONTRIBUTE.md](CONTRIBUTE.md).
 
 ---
 
 ## 4. Cài đặt, Chạy ứng dụng & Kiểm thử
 
 ```bash
+git clone https://github.com/liggna59/BTL.KTMPUD-.git
+cd BTL.KTMPUD-
+git checkout SP-final
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements.txt
-python -m scripts.build_templates
 python -m src.main
 ```
 
-Kiểm tra tĩnh, chạy kiểm thử tự động và đóng gói Windows `.exe`:
+- Khi khởi chạy lần đầu trên máy mới, ứng dụng tự tạo `data/ban_hang.db` (SQLite WAL), khởi tạo 10 bảng + 4 trigger chống xóa, nạp sẵn **9 nhóm hàng** và 10 vật tư mẫu, đồng thời tự kiểm tra/tạo 3 tệp mẫu trong `assets/templates/`.
+- Do khóa bản quyền `license.key` gắn với từng `MachineID` và **không** được đưa lên GitHub, bản clone mới mở ở **chế độ Chỉ đọc (Read-Only)**: vẫn xem đầy đủ danh mục, lịch sử hóa đơn và xuất lại chứng từ; để mở khóa ghi mới, nạp `license.key` hợp lệ tương ứng `MachineID` tại màn hình **Sao lưu & Cài đặt**.
+- Một số cập nhật mới trên nhánh `SP-final`: ẩn nhập tay `SKU` (tự sinh mã nội bộ `VT-...`), thêm nút **`[Ctrl+S]` Chỉ lưu (không xuất file)**, thêm nút **`+ Thêm nhóm`** (9 nhóm hàng mặc định), đổi tên tệp hóa đơn thành `{Customer_Slug}_{DD-MM-YYYY}[_R{n}][_02].{ext}`, tự mở Word/Excel sau khi xuất (`AUTO_OPEN_EXPORTED_FILE=true`), siết chuẩn VietQR (`STK 4–19`, `62/08 ≤ 25`), và sửa race condition SQL Server bằng `sp_getapplock`.
+
+Kiểm tra tĩnh, chạy toàn bộ 55 ca kiểm thử tự động và đóng gói Windows `.exe`:
 
 ```bash
 python -m ruff check src tests scripts
 python -m pytest -q
-python -m scripts.build_exe
+# Kèm 3 ca live SQL Server 2022 Express LocalDB:
+set REQUIRE_SQLSERVER=1 && python -m pytest -q
+python -m scripts.build_exe --skip-tests
 ```
+
+*(Lưu ý: trên PowerShell Windows dùng `$env:REQUIRE_SQLSERVER="1"; python -m pytest -q`.)*

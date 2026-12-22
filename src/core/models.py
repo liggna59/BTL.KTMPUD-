@@ -1,4 +1,4 @@
-"""Immutable Pydantic v2 DTOs and strict boundary validators for ElectroFlow POS."""
+"""Immutable Pydantic v2 DTOs and strict boundary validators."""
 
 from __future__ import annotations
 

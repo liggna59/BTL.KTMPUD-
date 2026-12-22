@@ -1,4 +1,4 @@
-/* ElectroFlow POS v1.0 — High-Contrast QSS Theme (minimum font-size >= 14px) */
+/* High-Contrast QSS Theme (minimum font-size >= 14px) */
 
 QWidget {
     font-family: "Segoe UI";
@@ -20,10 +20,33 @@ QMainWindow, QDialog {
 
 QLabel#brandTitle {
     color: #f8fafc;
-    font-size: 18px;
+    font-size: 17px;
     font-weight: bold;
-    padding: 14px 12px;
+    padding: 12px 14px 6px 14px;
     background-color: transparent;
+}
+
+QPushButton#storeInfoButton {
+    background-color: #111827;
+    color: #e2e8f0;
+    border: 1px solid #475569;
+    border-radius: 5px;
+    font-size: 14px;
+    font-weight: 600;
+    min-height: 34px;
+    margin: 2px 12px 10px 12px;
+    padding: 4px 8px;
+}
+
+QPushButton#storeInfoButton:hover {
+    background-color: #334155;
+    color: #ffffff;
+}
+
+QPushButton#storeInfoButton:disabled {
+    background-color: #1e293b;
+    color: #64748b;
+    border-color: #334155;
 }
 
 QPushButton#navButton {
@@ -127,12 +150,20 @@ QPushButton:disabled {
     border-color: #d1d5db;
 }
 
-QPushButton#btnSaveXlsx, QPushButton#btnSaveDocx, QPushButton#btnSaveBoth {
+QPushButton#btnSaveOnly, QPushButton#btnSaveXlsx, QPushButton#btnSaveDocx, QPushButton#btnSaveBoth {
     font-size: 16px;
     font-weight: bold;
-    min-height: 44px;
+    min-height: 42px;
     color: #ffffff;
     border: none;
+}
+
+QPushButton#btnSaveOnly {
+    background-color: #334155;
+}
+
+QPushButton#btnSaveOnly:hover {
+    background-color: #1e293b;
 }
 
 QPushButton#btnSaveXlsx {
@@ -159,6 +190,7 @@ QPushButton#btnSaveBoth:hover {
     background-color: #115e59;
 }
 
+QPushButton#btnSaveOnly:disabled,
 QPushButton#btnSaveXlsx:disabled,
 QPushButton#btnSaveDocx:disabled,
 QPushButton#btnSaveBoth:disabled {
@@ -183,6 +215,11 @@ QTableWidget {
     font-size: 15px;
     selection-background-color: #bae6fd;
     selection-color: #0f172a;
+}
+
+QTableWidget::item {
+    padding: 2px 6px;
+    border: none;
 }
 
 QHeaderView::section {

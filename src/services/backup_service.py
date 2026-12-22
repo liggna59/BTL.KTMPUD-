@@ -13,7 +13,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.models import AuditLogDTO
 from src.infra.crypto_aes import (
     EFBAK_MAGIC,
@@ -43,13 +43,13 @@ class GoogleDriveBackupUploader:
     def upload_encrypted_backup(self, efbak_path: Path) -> str:
         """Upload ONLY ``.efbak`` encrypted file to personal Google Drive."""
         if efbak_path.suffix.lower() != ".efbak":
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Chỉ được phép đồng bộ tệp .efbak đã mã hóa AES-256-GCM.",
             )
         header = efbak_path.read_bytes()[: len(EFBAK_MAGIC)]
         if header != EFBAK_MAGIC:
-            raise ElectroFlowError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
+            raise AppError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
 
         from google.oauth2.credentials import Credentials  # type: ignore[import-not-found]
         from googleapiclient.discovery import build  # type: ignore[import-not-found]
@@ -110,22 +110,22 @@ class BackupService:
     ) -> BackupResultDTO:
         """Create a consistent SQLite snapshot, encrypt to ``.efbak``, and rotate old backups."""
         if not self._sqlite_db_path.exists():
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 f"Không tìm thấy cơ sở dữ liệu nguồn: {self._sqlite_db_path}",
             )
         if max_keep < 1:
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Số lượng bản sao lưu tối đa phải >= 1.",
             )
 
         backup_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        out_efbak = backup_dir / f"ElectroFlow_{stamp}.efbak"
+        out_efbak = backup_dir / f"SaoLuu_{stamp}.efbak"
         suffix_idx = 1
         while out_efbak.exists():
-            out_efbak = backup_dir / f"ElectroFlow_{stamp}_{suffix_idx}.efbak"
+            out_efbak = backup_dir / f"SaoLuu_{stamp}_{suffix_idx}.efbak"
             suffix_idx += 1
 
         with tempfile.TemporaryDirectory(prefix="ef_bak_") as tmp_dir:
@@ -199,11 +199,16 @@ class BackupService:
             integrity_status=integrity,
         )
 
+    @staticmethod
+    def _list_efbak_files(backup_dir: Path) -> list[Path]:
+        """List managed encrypted backups."""
+        return list(backup_dir.glob("SaoLuu_*.efbak"))
+
     def latest_backup_time(self, backup_dir: Path) -> datetime | None:
-        """Return modification timestamp of newest ``ElectroFlow_*.efbak`` or None."""
+        """Return modification timestamp of newest encrypted backup or None."""
         if not backup_dir.exists():
             return None
-        files = list(backup_dir.glob("ElectroFlow_*.efbak"))
+        files = self._list_efbak_files(backup_dir)
         if not files:
             return None
         newest = max(files, key=lambda p: p.stat().st_mtime)
@@ -223,23 +228,23 @@ class BackupService:
     def _verify_sqlite_file(db_path: Path) -> str:
         header = db_path.read_bytes()[:16]
         if header != b"SQLite format 3\x00":
-            raise ElectroFlowError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
+            raise AppError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
         conn = sqlite3.connect(str(db_path))
         try:
             row = conn.execute("PRAGMA integrity_check;").fetchone()
             status = str(row[0]) if row is not None else "failed"
             if status.lower() != "ok":
-                raise ElectroFlowError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
+                raise AppError(ErrorCode.ERR_BACKUP_AUTH_FAILED)
             return status
         except sqlite3.DatabaseError as exc:
-            raise ElectroFlowError(ErrorCode.ERR_BACKUP_AUTH_FAILED) from exc
+            raise AppError(ErrorCode.ERR_BACKUP_AUTH_FAILED) from exc
         finally:
             conn.close()
 
-    @staticmethod
-    def _rotate_backups(backup_dir: Path, *, max_keep: int) -> int:
+    @classmethod
+    def _rotate_backups(cls, backup_dir: Path, *, max_keep: int) -> int:
         files = sorted(
-            backup_dir.glob("ElectroFlow_*.efbak"),
+            cls._list_efbak_files(backup_dir),
             key=lambda p: (p.stat().st_mtime, p.name),
             reverse=True,
         )

@@ -21,7 +21,7 @@ from docx import Document
 from scripts.build_exe import build_pyinstaller_args, verify_no_keygen_import
 from scripts.keygen_ed25519 import sign_license
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.models import ProductDTO
 from src.infra.license_ed25519 import compute_machine_id
 from src.main import create_app_services
@@ -55,7 +55,7 @@ def e2e_services(tmp_path: Path, e2e_keys: _E2EKeys) -> AppServices:
     root = project_root()
     cfg = AppConfig(
         db_provider="sqlite",
-        sqlite_path=tmp_path / "e2e_electroflow.db",
+        sqlite_path=tmp_path / "e2e_quanlybanhang.db",
         export_dir=tmp_path / "HoaDon",
         backup_dir=tmp_path / "Backups",
         backup_max_keep=30,
@@ -196,7 +196,7 @@ def test_e2e_edge_debt_no_customer_reports_error_and_recovers(
     pos.shortcuts["F9"].activated.emit()
 
     assert any(
-        isinstance(e, ElectroFlowError) and e.code == ErrorCode.ERR_DEBT_NO_CUSTOMER
+        isinstance(e, AppError) and e.code == ErrorCode.ERR_DEBT_NO_CUSTOMER
         for e in captured_messages["error"]
     )
     assert len(e2e_services.invoice.search_history(limit=50)) == 0
@@ -275,7 +275,7 @@ def test_e2e_ac09_backup_wrong_password_and_full_restore_via_ui(
     win.switch_to(4)
     monkeypatch.setattr(messages, "ask_password", lambda *_args: "ChuTiem@2026")
     win.settings_screen.btn_backup_now.click()
-    efbak_files = list(e2e_services.config.backup_dir.glob("ElectroFlow_*.efbak"))
+    efbak_files = list(e2e_services.config.backup_dir.glob("SaoLuu_*.efbak"))
     assert len(efbak_files) == 1
 
     # Mutate live DB after backup
@@ -298,7 +298,7 @@ def test_e2e_ac09_backup_wrong_password_and_full_restore_via_ui(
     win.settings_screen.btn_restore.click()
 
     assert any(
-        isinstance(e, ElectroFlowError) and e.code == ErrorCode.ERR_BACKUP_AUTH_FAILED
+        isinstance(e, AppError) and e.code == ErrorCode.ERR_BACKUP_AUTH_FAILED
         for e in captured_messages["error"]
     )
     assert e2e_services.product.get_by_sku("POST-BACKUP-SKU") is not None

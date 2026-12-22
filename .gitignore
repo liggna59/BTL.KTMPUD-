@@ -23,11 +23,12 @@ config.env
 private*
 credentials*.json
 token*.json
+.secrets/
 
 # Legacy local synthetic survey CSV (replaced by real N=22 Nghe An survey)
 *du_lieu_khao_sat_gia_dinh_N25.csv
 
-# Legacy local workspace folders & prototype artifacts (not part of ElectroFlow POS v1.0)
+# Legacy local workspace folders & prototype artifacts (not part of v1.0)
 agent-skills-standard/
 agentic-awesome-skills/
 antigravity-skills/
@@ -79,7 +80,17 @@ docs/images/
 GEMINI.md
 deliverables/
 docs/
+QuanLyBanHang_v1.0_FINAL/
+HoaDon/
+backups/
+.qa_review/
+tài liệu/
+academic-humanizer/
+academic-writing-skills/
+humanizer/
+vietnamese-humanizer/
 scripts/build_office_deliverables.py
+scripts/build_office_from_latex.py
 scripts/verify_deliverables.py
 scripts/generate_architecture_figures.py
 scripts/_fig_part2.py

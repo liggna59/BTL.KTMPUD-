@@ -9,7 +9,7 @@ from pathlib import Path
 
 import qrcode
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.pricing import ensure_decimal, round_vnd
 
 
@@ -43,7 +43,7 @@ def _sanitize_add_info(raw: str) -> str:
     )
     cleaned = re.sub(r"[^a-zA-Z0-9 \-]", " ", no_marks).strip()
     cleaned = re.sub(r"\s+", " ", cleaned).upper()
-    return cleaned[:50]
+    return cleaned[:25]
 
 
 def build_vietqr_payload(
@@ -52,23 +52,23 @@ def build_vietqr_payload(
     amount_vnd: Decimal | int,
     add_info: str = "",
 ) -> str:
-    """Build a 100% offline EMVCo VietQR payload containing BIN, account, amount, and ref."""
+    """Build a 100% offline EMVCo VietQR payload (NAPAS247 v1.5.2, limit < 500M VND)."""
     clean_bin = bank_bin.strip()
     clean_acc = account_no.strip()
     if not re.fullmatch(r"\d{6}", clean_bin):
-        raise ElectroFlowError(
+        raise AppError(
             ErrorCode.ERR_INVALID_INPUT,
             "Mã BIN ngân hàng VietQR phải gồm đúng 6 chữ số.",
         )
-    if not clean_acc or not re.fullmatch(r"[A-Za-z0-9]{4,30}", clean_acc):
-        raise ElectroFlowError(
+    if not clean_acc or not re.fullmatch(r"[A-Za-z0-9]{4,19}", clean_acc):
+        raise AppError(
             ErrorCode.ERR_INVALID_INPUT,
-            "Số tài khoản ngân hàng VietQR không hợp lệ.",
+            "Số tài khoản ngân hàng VietQR không hợp lệ (4-19 ký tự chữ/số theo chuẩn NAPAS).",
         )
 
     amt_dec = round_vnd(ensure_decimal(amount_vnd))
     if amt_dec < Decimal("0"):
-        raise ElectroFlowError(
+        raise AppError(
             ErrorCode.ERR_INVALID_INPUT,
             "Số tiền VietQR không được âm.",
         )

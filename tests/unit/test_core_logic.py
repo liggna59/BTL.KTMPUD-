@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from src.core.errors import (
     DEFAULT_ERROR_MESSAGES,
     DELETE_FORBIDDEN_TOKEN,
-    ElectroFlowError,
+    AppError,
     ErrorCode,
 )
 from src.core.invoice_naming import (
@@ -127,7 +127,7 @@ def test_number_to_vn_words(amount: Decimal | int, expected: str) -> None:
 def test_number_to_vn_words_rejects_float_and_negative() -> None:
     with pytest.raises(TypeError):
         number_to_vn_words(1000.0)  # type: ignore[arg-type]
-    with pytest.raises(ElectroFlowError) as exc_info:
+    with pytest.raises(AppError) as exc_info:
         number_to_vn_words(Decimal("-100"))
     assert exc_info.value.code == ErrorCode.ERR_INVALID_INPUT
 
@@ -137,7 +137,7 @@ def test_decimal_pricing_and_forbid_float() -> None:
         ensure_decimal(12.5)  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         ensure_decimal(True)  # type: ignore[arg-type]
-    with pytest.raises(ElectroFlowError):
+    with pytest.raises(AppError):
         ensure_decimal("abc")
 
     assert round_vnd(Decimal("1250.5")) == Decimal("1251")
@@ -267,7 +267,15 @@ def test_invoice_record_invariants_and_naming() -> None:
     assert parsed is not None and parsed.daily_seq == 14 and parsed.revision_no == 2
     assert (
         build_invoice_export_filename(rev1, "Anh Hùng Thợ Điện", "docx")
-        == "HD-20261215-0014-R1_Anh_Hung_Tho_Dien.docx"
+        == "Anh_Hung_Tho_Dien_15-12-2026_R1.docx"
+    )
+    assert (
+        build_invoice_export_filename(code, "Anh Hùng Thợ Điện", "xlsx")
+        == "Anh_Hung_Tho_Dien_15-12-2026.xlsx"
+    )
+    assert (
+        build_invoice_export_filename(code, None, "docx", sale_date=date(2026, 12, 22))
+        == "Khach_Le_22-12-2026.docx"
     )
 
     line = InvoiceItemRecordDTO(

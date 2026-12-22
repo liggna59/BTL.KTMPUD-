@@ -16,7 +16,7 @@ from openpyxl.drawing.image import Image as XLImage
 from openpyxl.styles import Alignment, Border, Font, Side
 from pydantic import BaseModel, ConfigDict
 
-from src.core.invoice_naming import build_invoice_export_filename
+from src.core.invoice_naming import build_invoice_export_filename, parse_invoice_code
 from src.core.models import CustomerDTO, InvoiceExportFormat, InvoiceRecordDTO
 from src.core.pricing import ensure_decimal, format_vnd
 from src.core.vn_currency_text import number_to_vn_words
@@ -98,14 +98,32 @@ def build_invoice_export_context(
     bank_bin = store_settings.get("bank_bin", "").strip()
     bank_acc = store_settings.get("bank_account_no", "").strip()
     bank_holder = store_settings.get("bank_account_name", "").strip()
-    bank_info = (
-        f"STK: {bank_acc} ({bank_holder})"
-        if bank_acc
-        else "Tiền mặt / Chuyển khoản tại quầy"
-    )
+    bank_names = {
+        "970418": "BIDV",
+        "970436": "Vietcombank",
+        "970415": "VietinBank",
+        "970405": "Agribank",
+        "970407": "Techcombank",
+        "970422": "MB Bank",
+        "970416": "ACB",
+        "970432": "VPBank",
+        "970403": "Sacombank",
+        "970423": "TPBank",
+    }
+    bank_label = bank_names.get(bank_bin, f"BIN {bank_bin}" if bank_bin else "")
+    if bank_acc:
+        parts = [f"STK: {bank_acc}"]
+        if bank_holder:
+            parts.append(bank_holder)
+        if bank_label:
+            parts.append(bank_label)
+        bank_info = " - ".join(parts)
+    else:
+        bank_info = "Tiền mặt / Chuyển khoản tại quầy"
 
+    raw_store_name = store_settings.get("store_name", "").strip()
     return {
-        "store_name": store_settings.get("store_name", "CỬA HÀNG VẬT TƯ ĐIỆN NƯỚC"),
+        "store_name": raw_store_name or "Cửa hàng Vật tư Điện nước",
         "store_address": store_settings.get("store_address", ""),
         "store_phone": store_settings.get("store_phone", ""),
         "invoice_code": invoice.invoice_code,
@@ -155,10 +173,12 @@ def export_invoice_docx(
     created_at: datetime = ctx["created_at"]
     month_dir = out_dir / created_at.strftime("%Y-%m")
     month_dir.mkdir(parents=True, exist_ok=True)
-    filename = build_invoice_export_filename(
+    filename = _resolve_invoice_filename(
+        month_dir,
         ctx["invoice_code"],
         ctx["customer_name"],
         "docx",
+        created_at,
     )
     return save_safe_with_lock_fallback(lambda p: doc.save(str(p)), month_dir / filename)
 
@@ -258,12 +278,40 @@ def export_invoice_xlsx(
     created_at: datetime = ctx["created_at"]
     month_dir = out_dir / created_at.strftime("%Y-%m")
     month_dir.mkdir(parents=True, exist_ok=True)
-    filename = build_invoice_export_filename(
+    filename = _resolve_invoice_filename(
+        month_dir,
         ctx["invoice_code"],
         ctx["customer_name"],
         "xlsx",
+        created_at,
     )
     return save_safe_with_lock_fallback(lambda p: wb.save(str(p)), month_dir / filename)
+
+
+def _resolve_invoice_filename(
+    month_dir: Path,
+    invoice_code: str,
+    customer_name: str | None,
+    ext: str,
+    sale_date: datetime,
+) -> str:
+    """Use ``Customer_DD-MM-YYYY[_Rn].ext``; append ``_02`` only on same-day collision."""
+    filename = build_invoice_export_filename(
+        invoice_code,
+        customer_name,
+        ext,  # type: ignore[arg-type]
+        sale_date=sale_date,
+    )
+    parsed = parse_invoice_code(invoice_code)
+    if parsed is not None and parsed.daily_seq > 1 and (month_dir / filename).exists():
+        return build_invoice_export_filename(
+            invoice_code,
+            customer_name,
+            ext,  # type: ignore[arg-type]
+            sale_date=sale_date,
+            seq_suffix=parsed.daily_seq,
+        )
+    return filename
 
 
 class InvoiceExporter:

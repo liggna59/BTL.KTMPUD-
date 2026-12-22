@@ -7,16 +7,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.repositories.interfaces import IUnitOfWork
 from src.repositories.sqlite_repo import SqliteUnitOfWork
 from src.repositories.sqlserver_repo import SqlServerUnitOfWork
 
-DEFAULT_SQLITE_PATH = "data/electroflow.db"
+DEFAULT_SQLITE_PATH = "data/ban_hang.db"
 DEFAULT_SQLSERVER_CONN_STR = (
     r"Driver={ODBC Driver 17 for SQL Server};"
     r"Server=(localdb)\MSSQLLocalDB;"
-    r"Database=ElectroFlowDB;"
+    r"Database=QuanLyBanHangDB;"
     r"Trusted_Connection=yes;"
 )
 
@@ -41,7 +41,7 @@ def create_uow(
             conn_str=conn_str,
             connection_factory=sqlserver_connection_factory,
         )
-    raise ElectroFlowError(
+    raise AppError(
         ErrorCode.ERR_INVALID_INPUT,
         f"DB_PROVIDER không hợp lệ: {selected!r}. Chỉ hỗ trợ 'sqlserver' hoặc 'sqlite'.",
     )

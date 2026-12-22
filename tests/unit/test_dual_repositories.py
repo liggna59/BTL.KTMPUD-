@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from src.core.errors import DELETE_FORBIDDEN_TOKEN, ElectroFlowError, ErrorCode
+from src.core.errors import DELETE_FORBIDDEN_TOKEN, AppError, ErrorCode
 from src.core.models import (
     AuditLogDTO,
     CustomerDTO,
@@ -26,7 +26,7 @@ from src.repositories.uow import create_uow
 
 
 def test_sqlite_pragmas_schema_seed_and_decimal_precision(tmp_path: Path) -> None:
-    db_path = tmp_path / "electroflow_test.db"
+    db_path = tmp_path / "quanlybanhang_test.db"
     init_sqlite_db(db_path, apply_seed=True)
 
     conn = create_sqlite_connection(db_path)
@@ -78,7 +78,12 @@ def test_sqlite_pragmas_schema_seed_and_decimal_precision(tmp_path: Path) -> Non
     with create_uow("sqlite", sqlite_path=db_path) as uow:
         assert isinstance(uow, SqliteUnitOfWork)
         cats = uow.categories.list_all()
-        assert len(cats) == 5
+        assert len(cats) == 9
+        cat_names = {c.name for c in cats}
+        assert "Tủ lạnh & Điện lạnh" in cat_names
+        assert "Máy giặt & Gia dụng điện tử" in cat_names
+        assert "Bếp từ & Thiết bị nhà bếp" in cat_names
+        assert "Máy lọc nước & Máy bơm" in cat_names
 
         hits = uow.products.search("27 pvc")
         assert any(p.sku == "ONG-PVC-27BM" for p in hits)
@@ -461,7 +466,7 @@ def test_sqlserver_migrations_and_mocked_uow_acid() -> None:
     assert state["rollbacks"] == 1
     assert state["closed"] == 2
 
-    with pytest.raises(ElectroFlowError) as exc_info:
+    with pytest.raises(AppError) as exc_info:
         create_uow("postgres")
     assert exc_info.value.code == ErrorCode.ERR_INVALID_INPUT
 

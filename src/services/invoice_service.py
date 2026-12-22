@@ -10,7 +10,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.invoice_naming import format_invoice_code, next_revision_code
 from src.core.models import (
     AuditLogDTO,
@@ -174,7 +174,7 @@ class InvoiceService:
         with self._uow_factory() as uow:
             invoice = uow.invoices.get_by_id(invoice_id)
             if invoice is None:
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     f"Không tìm thấy hóa đơn ID={invoice_id}.",
                 )
@@ -196,7 +196,7 @@ class InvoiceService:
         """Execute F1 checkout in an ACID transaction, then export Office files post-commit."""
         totals = request.compute_totals()
         if totals.debt_amount > Decimal("0") and request.customer_id is None:
-            raise ElectroFlowError(ErrorCode.ERR_DEBT_NO_CUSTOMER)
+            raise AppError(ErrorCode.ERR_DEBT_NO_CUSTOMER)
 
         sale_dt = created_at or datetime.now()
         date_prefix = sale_dt.strftime("%Y%m%d")
@@ -206,7 +206,7 @@ class InvoiceService:
             if request.customer_id is not None:
                 customer = uow.customers.get_by_id(request.customer_id)
                 if customer is None:
-                    raise ElectroFlowError(
+                    raise AppError(
                         ErrorCode.ERR_INVALID_INPUT,
                         f"Không tìm thấy khách hàng ID={request.customer_id}.",
                     )
@@ -218,7 +218,7 @@ class InvoiceService:
                 for pid, needed_qty in needed_by_pid.items():
                     prod = products_by_id[pid]
                     if prod.stock_qty < needed_qty:
-                        raise ElectroFlowError(
+                        raise AppError(
                             ErrorCode.ERR_STOCK_INSUFFICIENT,
                             f"Mặt hàng '{prod.name}' chỉ còn {prod.stock_qty} {prod.base_unit}, "
                             f"không đủ xuất {needed_qty} {prod.base_unit}.",
@@ -312,19 +312,19 @@ class InvoiceService:
         """F5 Overwrite mode: update ACTIVE invoice in-place (stock delta + audit log)."""
         totals = request.compute_totals()
         if totals.debt_amount > Decimal("0") and request.customer_id is None:
-            raise ElectroFlowError(ErrorCode.ERR_DEBT_NO_CUSTOMER)
+            raise AppError(ErrorCode.ERR_DEBT_NO_CUSTOMER)
 
         with self._uow_factory() as uow:
             old_inv = uow.invoices.get_by_id(invoice_id)
             if old_inv is None:
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     f"Không tìm thấy hóa đơn ID={invoice_id}.",
                 )
             if old_inv.record_status != "ACTIVE":
-                raise ElectroFlowError(ErrorCode.ERR_INVOICE_NOT_ACTIVE)
+                raise AppError(ErrorCode.ERR_INVOICE_NOT_ACTIVE)
             if len(request.items) < len(old_inv.items):
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     "Chế độ Lưu đè không cho phép xóa bớt dòng hàng do ràng buộc chống xóa "
                     "(DCL/Trigger). Vui lòng chọn Tạo bản mới (-R1).",
@@ -345,7 +345,7 @@ class InvoiceService:
                 assert prod is not None
                 new_stock = round_qty(prod.stock_qty + delta)
                 if new_stock < Decimal("0") and not request.allow_negative_stock:
-                    raise ElectroFlowError(
+                    raise AppError(
                         ErrorCode.ERR_STOCK_INSUFFICIENT,
                         f"Mặt hàng '{prod.name}' không đủ tồn kho để tăng số lượng.",
                     )
@@ -433,17 +433,17 @@ class InvoiceService:
         """F5 Revision mode (-R1/-R2): mark old REPLACED, refund stock/debt, create ACTIVE rev."""
         totals = request.compute_totals()
         if totals.debt_amount > Decimal("0") and request.customer_id is None:
-            raise ElectroFlowError(ErrorCode.ERR_DEBT_NO_CUSTOMER)
+            raise AppError(ErrorCode.ERR_DEBT_NO_CUSTOMER)
 
         with self._uow_factory() as uow:
             old_inv = uow.invoices.get_by_id(invoice_id)
             if old_inv is None:
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     f"Không tìm thấy hóa đơn ID={invoice_id}.",
                 )
             if old_inv.record_status != "ACTIVE":
-                raise ElectroFlowError(ErrorCode.ERR_INVOICE_NOT_ACTIVE)
+                raise AppError(ErrorCode.ERR_INVOICE_NOT_ACTIVE)
 
             # 1. Mark old invoice REPLACED
             assert old_inv.invoice_id is not None
@@ -480,7 +480,7 @@ class InvoiceService:
                 for pid, needed_qty in new_base_by_pid.items():
                     prod = products_by_id[pid]
                     if prod.stock_qty < needed_qty:
-                        raise ElectroFlowError(
+                        raise AppError(
                             ErrorCode.ERR_STOCK_INSUFFICIENT,
                             f"Mặt hàng '{prod.name}' chỉ còn {prod.stock_qty} {prod.base_unit}, "
                             f"không đủ cho phiên bản sửa {new_code}.",
@@ -566,7 +566,7 @@ class InvoiceService:
         """F5 Cancel: mark CANCELLED (NEVER DELETE), refund 100% stock & unpaid debt."""
         clean_reason = reason.strip()
         if not clean_reason:
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Vui lòng nhập lý do hủy hóa đơn.",
             )
@@ -574,12 +574,12 @@ class InvoiceService:
         with self._uow_factory() as uow:
             inv = uow.invoices.get_by_id(invoice_id)
             if inv is None:
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     f"Không tìm thấy hóa đơn ID={invoice_id}.",
                 )
             if inv.record_status != "ACTIVE":
-                raise ElectroFlowError(ErrorCode.ERR_INVOICE_NOT_ACTIVE)
+                raise AppError(ErrorCode.ERR_INVOICE_NOT_ACTIVE)
 
             assert inv.invoice_id is not None
             uow.invoices.update_header_status(inv.invoice_id, "CANCELLED")
@@ -650,7 +650,7 @@ class InvoiceService:
             if item.product_id not in result:
                 prod = uow.products.get_by_id(item.product_id)
                 if prod is None:
-                    raise ElectroFlowError(
+                    raise AppError(
                         ErrorCode.ERR_INVALID_INPUT,
                         f"Không tìm thấy sản phẩm ID={item.product_id}.",
                     )
@@ -689,7 +689,7 @@ class InvoiceService:
                 return None
             cust = uow.customers.get_by_id(new_customer_id)
             if cust is None:
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     f"Không tìm thấy khách hàng ID={new_customer_id}.",
                 )
@@ -711,7 +711,7 @@ class InvoiceService:
             return None
         new_cust = uow.customers.get_by_id(new_customer_id)
         if new_cust is None:
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 f"Không tìm thấy khách hàng ID={new_customer_id}.",
             )

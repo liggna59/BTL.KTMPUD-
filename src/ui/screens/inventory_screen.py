@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.core.errors import ElectroFlowError
+from src.core.errors import AppError
 from src.core.models import ProductDTO
 from src.ui.app_context import AppServices
 from src.ui.components import messages
@@ -56,7 +56,7 @@ class InventoryScreen(QWidget):
         toolbar = QHBoxLayout()
         self.inv_search = QLineEdit()
         self.inv_search.setObjectName("invSearch")
-        self.inv_search.setPlaceholderText("Tìm SKU hoặc tên vật tư (không dấu)...")
+        self.inv_search.setPlaceholderText("Tìm tên vật tư (không dấu)...")
         self.inv_search.textChanged.connect(self.refresh)
 
         self.btn_low_stock = QPushButton("Hàng sắp hết")
@@ -82,7 +82,7 @@ class InventoryScreen(QWidget):
         self.btn_edit_product.setObjectName("btnEditProduct")
         self.btn_edit_product.clicked.connect(self._on_edit_product)
 
-        self.btn_import_stock = QPushButton("Nhập lô & Tính giá vốn")
+        self.btn_import_stock = QPushButton("Nhập lô && Tính giá vốn")
         self.btn_import_stock.setObjectName("btnImportStock")
         self.btn_import_stock.clicked.connect(self._on_import_stock)
 
@@ -100,15 +100,15 @@ class InventoryScreen(QWidget):
         actions.addStretch()
         root.addLayout(actions)
 
-        self.product_table = QTableWidget(0, 9)
+        self.product_table = QTableWidget(0, 8)
         self.product_table.setObjectName("productTable")
         self.product_table.setAlternatingRowColors(True)
         self.product_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.product_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.product_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.product_table.verticalHeader().setVisible(False)
         self.product_table.setHorizontalHeaderLabels(
             [
-                "SKU",
                 "Tên hàng",
                 "ĐVT",
                 "Giá bán",
@@ -119,10 +119,20 @@ class InventoryScreen(QWidget):
                 "Giá vốn",
             ]
         )
-        self.product_table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.Stretch
-        )
-        self.product_table.setColumnHidden(8, True)
+        phdr = self.product_table.horizontalHeader()
+        phdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        phdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for col_i, width in (
+            (1, 70),
+            (2, 114),
+            (3, 88),
+            (4, 116),
+            (5, 92),
+            (6, 112),
+            (7, 114),
+        ):
+            self.product_table.setColumnWidth(col_i, width)
+        self.product_table.setColumnHidden(7, True)
         root.addWidget(self.product_table, stretch=1)
 
     def set_read_only(self, flag: bool) -> None:
@@ -141,7 +151,7 @@ class InventoryScreen(QWidget):
         self.refresh()
 
     def _on_toggle_cost(self, checked: bool) -> None:
-        self.product_table.setColumnHidden(8, not checked)
+        self.product_table.setColumnHidden(7, not checked)
 
     def refresh(self) -> None:
         """Reload product rows from ProductService."""
@@ -157,15 +167,19 @@ class InventoryScreen(QWidget):
         self.product_table.setRowCount(len(self._products))
         for idx, p in enumerate(self._products):
             is_low = p.status == "ACTIVE" and p.stock_qty <= p.min_stock_alert
+            status_vi = {
+                "ACTIVE": "Đang bán",
+                "OUT_OF_STOCK": "Hết hàng",
+                "DISCONTINUED": "Ngừng bán",
+            }.get(p.status, p.status)
             cells = [
-                QTableWidgetItem(p.sku),
                 QTableWidgetItem(p.name),
                 QTableWidgetItem(p.base_unit),
                 QTableWidgetItem(fmt_vnd(p.selling_price)),
                 QTableWidgetItem(fmt_qty(p.stock_qty)),
                 QTableWidgetItem(fmt_qty(p.min_stock_alert)),
                 QTableWidgetItem(p.location_note or "-"),
-                QTableWidgetItem(p.status),
+                QTableWidgetItem(status_vi),
                 QTableWidgetItem(fmt_vnd(p.current_cost)),
             ]
             for c_idx, cell in enumerate(cells):
@@ -190,14 +204,19 @@ class InventoryScreen(QWidget):
         if self._read_only:
             return
         cats = self._services.product.list_categories()
-        dto = ProductEditDialog.ask(self, cats, product=None)
+        dto = ProductEditDialog.ask(
+            self,
+            cats,
+            product=None,
+            on_add_category=self._services.product.create_category,
+        )
         if dto is None:
             return
         try:
             saved = self._services.product.upsert_product(dto)
-            messages.show_info(self, "Thành công", f"Đã thêm vật tư {saved.sku}.")
+            messages.show_info(self, "Thành công", f"Đã thêm vật tư {saved.name}.")
             self.refresh()
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
 
     def _on_edit_product(self) -> None:
@@ -207,14 +226,19 @@ class InventoryScreen(QWidget):
         if prod is None:
             return
         cats = self._services.product.list_categories()
-        dto = ProductEditDialog.ask(self, cats, product=prod)
+        dto = ProductEditDialog.ask(
+            self,
+            cats,
+            product=prod,
+            on_add_category=self._services.product.create_category,
+        )
         if dto is None:
             return
         try:
             saved = self._services.product.upsert_product(dto)
-            messages.show_info(self, "Thành công", f"Đã cập nhật vật tư {saved.sku}.")
+            messages.show_info(self, "Thành công", f"Đã cập nhật vật tư {saved.name}.")
             self.refresh()
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
 
     def _on_import_stock(self) -> None:
@@ -238,11 +262,11 @@ class InventoryScreen(QWidget):
             messages.show_info(
                 self,
                 "Nhập kho thành công",
-                f"Đã nhập +{fmt_qty(imported.added_base_qty)} {prod.base_unit} ({prod.sku}).\n"
+                f"Đã nhập +{fmt_qty(imported.added_base_qty)} {prod.base_unit} ({prod.name}).\n"
                 f"Tồn mới: {fmt_qty(imported.product.stock_qty)} {prod.base_unit}",
             )
             self.refresh()
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
 
     def _on_import_excel(self) -> None:
@@ -267,5 +291,5 @@ class InventoryScreen(QWidget):
                 f"(Tạo mới: {summary.created_products}, Cập nhật: {summary.updated_products}).",
             )
             self.refresh()
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)

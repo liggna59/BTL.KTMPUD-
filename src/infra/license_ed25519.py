@@ -16,11 +16,11 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 
 # 32-byte Ed25519 verification key (Public Key only — Private Key never ships in src/)
 EMBEDDED_PUBLIC_KEY_BYTES = bytes.fromhex(
-    "cb1458d00b29fd46e8a7b0a41afca0803e1585540c0132ac8e97e086c1aed60c"
+    "e424b9a05541d4893373279c3231615b46cc25ca210059fd41f05fc0c0aaba09"
 )
 
 
@@ -108,27 +108,27 @@ def verify_license_bytes(
         ValidationError,
         ValueError,
     ) as exc:
-        raise ElectroFlowError(ErrorCode.ERR_LICENSE_INVALID) from exc
+        raise AppError(ErrorCode.ERR_LICENSE_INVALID) from exc
 
     try:
         pub_key = Ed25519PublicKey.from_public_bytes(public_key_bytes)
         pub_key.verify(signature, canonical_payload_bytes(payload))
     except (ValueError, InvalidSignature) as exc:
-        raise ElectroFlowError(ErrorCode.ERR_LICENSE_INVALID) from exc
+        raise AppError(ErrorCode.ERR_LICENSE_INVALID) from exc
 
     if payload.machine_id.upper() != expected_machine_id.strip().upper():
-        raise ElectroFlowError(ErrorCode.ERR_LICENSE_INVALID)
+        raise AppError(ErrorCode.ERR_LICENSE_INVALID)
 
     if payload.expires_at:
         try:
             expiry = date.fromisoformat(payload.expires_at)
         except ValueError as exc:
-            raise ElectroFlowError(ErrorCode.ERR_LICENSE_INVALID) from exc
+            raise AppError(ErrorCode.ERR_LICENSE_INVALID) from exc
         ref_day = today or date.today()
         if ref_day > expiry:
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_LICENSE_INVALID,
-                "Giấy phép sử dụng ElectroFlow POS đã hết hạn.",
+                "Giấy phép sử dụng phần mềm đã hết hạn.",
             )
 
     return payload
@@ -143,7 +143,7 @@ def verify_license_file(
 ) -> LicensePayload:
     """Load and verify an offline ``license.key`` file."""
     if not license_path.exists():
-        raise ElectroFlowError(ErrorCode.ERR_LICENSE_INVALID)
+        raise AppError(ErrorCode.ERR_LICENSE_INVALID)
     return verify_license_bytes(
         license_path.read_bytes(),
         expected_machine_id=expected_machine_id,

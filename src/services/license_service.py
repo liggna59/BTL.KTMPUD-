@@ -8,7 +8,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.infra.license_ed25519 import (
     EMBEDDED_PUBLIC_KEY_BYTES,
     LicensePayload,
@@ -70,7 +70,7 @@ class LicenseService:
                 error_code=None,
                 message=f"Bản quyền hợp lệ cho {payload.store_name} ({payload.edition}).",
             )
-        except ElectroFlowError as exc:
+        except AppError as exc:
             return LicenseStatusDTO(
                 is_valid=False,
                 read_only=True,

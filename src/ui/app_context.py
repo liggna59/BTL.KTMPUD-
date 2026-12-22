@@ -17,7 +17,7 @@ from src.services.settings_service import SettingsService
 
 @dataclass(frozen=True)
 class AppConfig:
-    """Resolved runtime configuration for ElectroFlow POS desktop application."""
+    """Resolved runtime configuration for the desktop application."""
 
     db_provider: str
     sqlite_path: Path

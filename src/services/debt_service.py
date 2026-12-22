@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.models import (
     AuditLogDTO,
     CustomerDTO,
@@ -85,7 +85,7 @@ class DebtService:
         with self._uow_factory() as uow:
             customer = uow.customers.get_by_id(customer_id)
             if customer is None:
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     f"Không tìm thấy khách hàng ID={customer_id}.",
                 )
@@ -108,7 +108,7 @@ class DebtService:
         """Apply an installment payment against unpaid invoices oldest-first (FIFO)."""
         pay_dec = round_vnd(ensure_decimal(amount))
         if pay_dec <= Decimal("0"):
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Số tiền trả nợ phải lớn hơn 0.",
             )
@@ -116,12 +116,12 @@ class DebtService:
         with self._uow_factory() as uow:
             customer = uow.customers.get_by_id(customer_id)
             if customer is None:
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     f"Không tìm thấy khách hàng ID={customer_id}.",
                 )
             if pay_dec > customer.total_debt:
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_DEBT_OVERPAY,
                     f"Số tiền trả ({pay_dec:,} đ) lớn hơn tổng dư nợ hiện tại "
                     f"({customer.total_debt:,} đ).",
@@ -205,7 +205,7 @@ class DebtService:
         with self._uow_factory() as uow:
             customer = uow.customers.get_by_id(customer_id)
             if customer is None:
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     f"Không tìm thấy khách hàng ID={customer_id}.",
                 )

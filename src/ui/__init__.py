@@ -1,4 +1,4 @@
-"""PySide6 desktop UI package for ElectroFlow POS."""
+"""PySide6 desktop UI package."""
 
 from src.ui.app_context import AppConfig, AppServices
 from src.ui.main_window import SHORTCUT_BAR_TEXT, MainWindow

@@ -1,5 +1,5 @@
 -- =========================================================================
--- ElectroFlow POS — SQLite 3 WAL Schema (10 Bảng 3NF + 7 Indexes + 4 Triggers)
+-- SQLite 3 WAL Schema (10 Bảng 3NF + 7 Indexes + 4 Triggers)
 -- Lưu Decimal dưới dạng TEXT chuẩn hóa để bảo toàn độ chính xác tuyệt đối.
 -- =========================================================================
 

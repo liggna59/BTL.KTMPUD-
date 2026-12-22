@@ -1,4 +1,4 @@
-name: ElectroFlow POS CI
+name: QuanLyBanHang CI
 
 on:
   push:
@@ -16,9 +16,33 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Ensure ODBC Driver 17 & SQL Server 2022 Express LocalDB
+        shell: pwsh
+        run: |
+          $hasOdbc17 = Get-OdbcDriver -Name "ODBC Driver 17 for SQL Server" -Platform 64-bit -ErrorAction SilentlyContinue
+          if (-not $hasOdbc17) {
+            Invoke-WebRequest -Uri "https://download.microsoft.com/download/d99fcd4f-548f-46e6-83d5-b9eb62b373d5/amd64/1033/msodbcsql.msi" -OutFile "$env:TEMP\msodbcsql.msi"
+            $pOdbc = Start-Process msiexec.exe -ArgumentList "/i `"$env:TEMP\msodbcsql.msi`" /qn IACCEPTMSODBCSQLLICENSETERMS=YES" -Wait -PassThru -NoNewWindow
+            if ($pOdbc.ExitCode -ne 0) { throw "ODBC Driver 17 install failed: $($pOdbc.ExitCode)" }
+          }
+          $localdb = "C:\Program Files\Microsoft SQL Server\160\Tools\Binn\SqlLocalDB.exe"
+          if (-not (Test-Path $localdb)) {
+            $cmd = Get-Command sqllocaldb -ErrorAction SilentlyContinue
+            if ($cmd) { $localdb = $cmd.Source } else { $localdb = $null }
+          }
+          if (-not $localdb) {
+            Invoke-WebRequest -Uri "https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SqlLocalDB.msi" -OutFile "$env:TEMP\SqlLocalDB.msi"
+            $p = Start-Process msiexec.exe -ArgumentList "/i `"$env:TEMP\SqlLocalDB.msi`" /qn IACCEPTSQLLOCALDBLICENSETERMS=YES" -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode -ne 0) { throw "SqlLocalDB install failed: $($p.ExitCode)" }
+            $localdb = "C:\Program Files\Microsoft SQL Server\160\Tools\Binn\SqlLocalDB.exe"
+          }
+          & $localdb create MSSQLLocalDB -s
+          & $localdb start MSSQLLocalDB
+          & $localdb info MSSQLLocalDB
       - name: Static lint (ruff)
         run: python -m ruff check src tests scripts
-      - name: Run full pytest suite (Unit, Integration, E2E UI)
+      - name: Run full pytest suite (SQLite + live SQL Server LocalDB + E2E UI)
         env:
           QT_QPA_PLATFORM: offscreen
+          REQUIRE_SQLSERVER: "1"
         run: python -m pytest -v --tb=short

@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.core.errors import ElectroFlowError
+from src.core.errors import AppError
 from src.core.models import CustomerDTO
 from src.ui.app_context import AppServices
 from src.ui.components import messages
@@ -52,7 +52,7 @@ class ReportTaxScreen(QWidget):
         root.addWidget(title)
 
         # Report & tax export section
-        rpt_box = QGroupBox("Thống kê Doanh thu - Lợi nhuận gộp & Bảng kê Thuế")
+        rpt_box = QGroupBox("Thống kê Doanh thu - Lợi nhuận gộp && Bảng kê Thuế")
         rpt_layout = QVBoxLayout(rpt_box)
 
         ctrl = QHBoxLayout()
@@ -62,17 +62,19 @@ class ReportTaxScreen(QWidget):
         self.date_from_edit.setObjectName("rptDateFrom")
         self.date_from_edit.setCalendarPopup(True)
         self.date_from_edit.setDisplayFormat("dd/MM/yyyy")
+        self.date_from_edit.setMinimumWidth(148)
 
         self.date_to_edit = QDateEdit(QDate(today.year, today.month, today.day))
         self.date_to_edit.setObjectName("rptDateTo")
         self.date_to_edit.setCalendarPopup(True)
         self.date_to_edit.setDisplayFormat("dd/MM/yyyy")
+        self.date_to_edit.setMinimumWidth(148)
 
         self.btn_load_report = QPushButton("Xem báo cáo")
         self.btn_load_report.setObjectName("btnLoadReport")
         self.btn_load_report.clicked.connect(self.load_report)
 
-        self.chk_show_profit = QCheckBox("Hiện giá vốn & lợi nhuận nội bộ")
+        self.chk_show_profit = QCheckBox("Hiện giá vốn && lợi nhuận nội bộ")
         self.chk_show_profit.setObjectName("chkShowProfit")
         self.chk_show_profit.toggled.connect(self._on_toggle_profit)
 
@@ -128,6 +130,7 @@ class ReportTaxScreen(QWidget):
         self.daily_table.setObjectName("dailyTable")
         self.daily_table.setAlternatingRowColors(True)
         self.daily_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.daily_table.verticalHeader().setVisible(False)
         self.daily_table.setHorizontalHeaderLabels(
             ["Ngày bán", "Số HĐ", "Doanh thu", "Giá vốn", "Lợi nhuận gộp"]
         )
@@ -149,24 +152,32 @@ class ReportTaxScreen(QWidget):
         )
         self.debt_customer_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.debt_customer_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.debt_customer_table.verticalHeader().setVisible(False)
         self.debt_customer_table.setHorizontalHeaderLabels(
             ["Khách hàng / Thợ", "SĐT", "Loại", "Tổng dư nợ"]
         )
-        self.debt_customer_table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.Stretch
-        )
+        chdr = self.debt_customer_table.horizontalHeader()
+        chdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        chdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for col_i, width in ((1, 112), (2, 94), (3, 102)):
+            self.debt_customer_table.setColumnWidth(col_i, width)
         self.debt_customer_table.itemSelectionChanged.connect(self._on_debt_customer_selected)
 
         self.unpaid_table = QTableWidget(0, 5)
         self.unpaid_table.setObjectName("unpaidTable")
+        self.unpaid_table.verticalHeader().setVisible(False)
         self.unpaid_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.unpaid_table.setHorizontalHeaderLabels(
             ["Số HĐ", "Ngày lập", "Tổng tiền", "Đã trả", "Trạng thái"]
         )
-        self.unpaid_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        uhdr = self.unpaid_table.horizontalHeader()
+        uhdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        uhdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for col_i, width in ((1, 96), (2, 98), (3, 84), (4, 102)):
+            self.unpaid_table.setColumnWidth(col_i, width)
 
-        debt_tables.addWidget(self.debt_customer_table, stretch=1)
-        debt_tables.addWidget(self.unpaid_table, stretch=1)
+        debt_tables.addWidget(self.debt_customer_table, stretch=10)
+        debt_tables.addWidget(self.unpaid_table, stretch=10)
         debt_layout.addLayout(debt_tables)
 
         pay_row = QHBoxLayout()
@@ -226,9 +237,10 @@ class ReportTaxScreen(QWidget):
         self.lbl_revenue.setText(f"Doanh thu: {fmt_vnd(summary.total_revenue)}")
         self.lbl_cogs.setText(f"Giá vốn: {fmt_vnd(summary.total_cogs)}")
         self.lbl_profit.setText(f"Lãi gộp: {fmt_vnd(summary.gross_profit)}")
-        self.lbl_margin.setText(f"Tỷ suất: {summary.gross_margin_pct}%")
+        margin_vn = f"{summary.gross_margin_pct}".replace(".", ",")
+        self.lbl_margin.setText(f"Tỷ suất: {margin_vn}%")
         self.lbl_vat.setText(f"Thuế GTGT 1%: {fmt_vnd(summary.estimated_vat_1pct)}")
-        self.lbl_pit.setText(f"Thuế TNCN 0.5%: {fmt_vnd(summary.estimated_pit_05pct)}")
+        self.lbl_pit.setText(f"Thuế TNCN 0,5%: {fmt_vnd(summary.estimated_pit_05pct)}")
 
         self.daily_table.setRowCount(len(summary.daily_rows))
         for idx, row in enumerate(summary.daily_rows):
@@ -305,7 +317,7 @@ class ReportTaxScreen(QWidget):
                 f"Dư nợ còn lại: {fmt_vnd(res.customer.total_debt)}",
             )
             self.load_debt_customers()
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
 
     def _on_export_tax_excel(self) -> None:
@@ -325,10 +337,13 @@ class ReportTaxScreen(QWidget):
                 dt_to,
                 out_path,
             )
-            messages.show_info(self, "Xuất Excel thuế thành công", f"Đã lưu: {saved_path}")
+            if self._services.config.auto_open_exported_file:
+                messages.open_file_external(saved_path)
+            else:
+                messages.show_info(self, "Xuất Excel thuế thành công", f"Đã lưu: {saved_path}")
             if warn:
                 messages.show_warning(self, "Cảnh báo xuất file", warn)
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
 
     def _on_export_tax_xml(self) -> None:
@@ -353,7 +368,7 @@ class ReportTaxScreen(QWidget):
             messages.show_info(self, "Xuất XML thuế thành công", f"Đã lưu: {saved_path}")
             if warn:
                 messages.show_warning(self, "Cảnh báo xuất file", warn)
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
 
     def _on_export_debt(self, fmt: Literal["docx", "xlsx"]) -> None:
@@ -367,8 +382,11 @@ class ReportTaxScreen(QWidget):
                 self._services.config.export_dir / "CongNo",
                 fmt=fmt,
             )
-            messages.show_info(self, "Xuất đối chiếu công nợ", f"Đã lưu: {saved_path}")
+            if self._services.config.auto_open_exported_file:
+                messages.open_file_external(saved_path)
+            else:
+                messages.show_info(self, "Xuất đối chiếu công nợ", f"Đã lưu: {saved_path}")
             if warn:
                 messages.show_warning(self, "Cảnh báo xuất file", warn)
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)

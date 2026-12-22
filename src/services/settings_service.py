@@ -1,4 +1,4 @@
-"""Store configuration DTO and persistence service for ElectroFlow POS."""
+"""Store configuration DTO and persistence service."""
 
 from __future__ import annotations
 
@@ -8,6 +8,9 @@ from collections.abc import Callable
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.repositories.interfaces import IUnitOfWork
+
+DEFAULT_STORE_NAME = "Cửa hàng Vật tư Điện nước"
+STORE_CONFIGURED_KEY = "store_configured"
 
 STORE_SETTING_KEYS: tuple[str, ...] = (
     "store_name",
@@ -26,12 +29,12 @@ class StoreSettingsDTO(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     store_name: str = Field(
-        default="CỬA HÀNG VẬT TƯ ĐIỆN NƯỚC",
+        default=DEFAULT_STORE_NAME,
         min_length=1,
         max_length=200,
     )
     store_address: str = Field(default="", max_length=255)
-    store_phone: str = Field(default="", max_length=30)
+    store_phone: str = Field(default="", max_length=60)
     store_tax_code: str = Field(default="", max_length=30)
     bank_bin: str = Field(default="", max_length=10)
     bank_account_no: str = Field(default="", max_length=40)
@@ -65,7 +68,7 @@ class SettingsService:
         with self._uow_factory() as uow:
             raw = uow.app_settings.get_all()
         return StoreSettingsDTO(
-            store_name=raw.get("store_name") or "CỬA HÀNG VẬT TƯ ĐIỆN NƯỚC",
+            store_name=raw.get("store_name") or DEFAULT_STORE_NAME,
             store_address=raw.get("store_address", ""),
             store_phone=raw.get("store_phone", ""),
             store_tax_code=raw.get("store_tax_code", ""),
@@ -74,8 +77,13 @@ class SettingsService:
             bank_account_name=raw.get("bank_account_name", ""),
         )
 
+    def is_store_configured(self) -> bool:
+        """Return True once the store owner has confirmed/saved store info."""
+        with self._uow_factory() as uow:
+            return (uow.app_settings.get(STORE_CONFIGURED_KEY) or "").strip() == "1"
+
     def save_store_settings(self, dto: StoreSettingsDTO) -> StoreSettingsDTO:
-        """Persist the 7 store settings keys inside an ACID transaction."""
+        """Persist the 7 store settings keys and configured flag in an ACID transaction."""
         with self._uow_factory() as uow:
             uow.app_settings.set("store_name", dto.store_name.strip())
             uow.app_settings.set("store_address", dto.store_address.strip())
@@ -84,4 +92,5 @@ class SettingsService:
             uow.app_settings.set("bank_bin", dto.bank_bin.strip())
             uow.app_settings.set("bank_account_no", dto.bank_account_no.strip())
             uow.app_settings.set("bank_account_name", dto.bank_account_name.strip())
+            uow.app_settings.set(STORE_CONFIGURED_KEY, "1")
         return self.get_store_settings()

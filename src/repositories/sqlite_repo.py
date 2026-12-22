@@ -8,7 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import TracebackType
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.models import (
     AuditLogDTO,
     CategoryDTO,
@@ -602,7 +602,7 @@ class SqliteInvoiceRepository(IInvoiceRepository):
         items: list[InvoiceItemRecordDTO],
     ) -> InvoiceRecordDTO:
         if invoice.invoice_id is None:
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Thiếu invoice_id để lưu đè hóa đơn.",
             )
@@ -612,7 +612,7 @@ class SqliteInvoiceRepository(IInvoiceRepository):
         ).fetchall()
         existing_ids = [int(r["item_id"]) for r in existing_rows]
         if len(items) < len(existing_ids):
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Chế độ Lưu đè không cho phép xóa bớt dòng hàng do ràng buộc chống xóa dữ liệu "
                 "(DCL/Trigger). Vui lòng chọn Tạo bản mới (-R1).",

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from scripts.build_templates import build_and_verify_templates
 
-APP_NAME = "ElectroFlowPOS"
+APP_NAME = "QuanLyBanHang"
 ENTRY_SCRIPT = Path("src/main.py")
 
 REQUIRED_DATA_DIRS: tuple[tuple[str, str], ...] = (
@@ -124,7 +124,7 @@ def verify_dist_bundle(bundle_dir: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     """Run template checks, AST audit, tests (optional), PyInstaller build, and verification."""
-    parser = argparse.ArgumentParser(description="Package ElectroFlow POS for Windows")
+    parser = argparse.ArgumentParser(description="Package QuanLyBanHang for Windows")
     parser.add_argument("--dry-run", action="store_true", help="Validate and print CLI only")
     parser.add_argument("--onefile", action="store_true", help="Build single-file .exe")
     parser.add_argument("--skip-tests", action="store_true", help="Skip pytest gate before build")

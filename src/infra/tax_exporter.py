@@ -111,7 +111,8 @@ def export_tax_excel(
 
     # Sheet 2: Internal COGS, Gross Profit & HKD Estimated Tax
     ws2 = wb.create_sheet(title="TongHop_LoiNhuan_NoiBo")
-    ws2["A1"] = store_info.get("store_name", "CỬA HÀNG VẬT TƯ ĐIỆN NƯỚC")
+    raw_store_name = (store_info.get("store_name") or "").strip()
+    ws2["A1"] = raw_store_name or "Cửa hàng Vật tư Điện nước"
     ws2["A1"].font = Font(size=13, bold=True)
     ws2["A2"] = f"TỔNG HỢP LỢI NHUẬN NỘI BỘ — KỲ: {period_label}"
     ws2["A2"].font = Font(size=12, bold=True)
@@ -284,7 +285,10 @@ def export_debt_statement(
             )
         doc.render(
             {
-                "store_name": store_info.get("store_name", "CỬA HÀNG VẬT TƯ ĐIỆN NƯỚC"),
+                "store_name": (
+                    (store_info.get("store_name") or "").strip()
+                    or "Cửa hàng Vật tư Điện nước"
+                ),
                 "store_address": store_info.get("store_address", ""),
                 "store_phone": store_info.get("store_phone", ""),
                 "customer_name": customer.full_name,
@@ -300,7 +304,7 @@ def export_debt_statement(
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "DoiChieuCongNo"
-    ws["A1"] = store_info.get("store_name", "CỬA HÀNG VẬT TƯ ĐIỆN NƯỚC")
+    ws["A1"] = (store_info.get("store_name") or "").strip() or "Cửa hàng Vật tư Điện nước"
     ws["A1"].font = Font(bold=True, size=13)
     ws["A2"] = f"BẢNG ĐỐI CHIẾU CÔNG NỢ: {customer.full_name} ({customer.phone or 'Không có SĐT'})"
     ws["A2"].font = Font(bold=True, size=12)

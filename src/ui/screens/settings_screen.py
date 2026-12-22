@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.core.errors import ElectroFlowError
+from src.core.errors import AppError
 from src.services.license_service import LicenseStatusDTO
 from src.services.settings_service import StoreSettingsDTO
 from src.ui.app_context import AppServices
@@ -26,6 +26,7 @@ class SettingsScreen(QWidget):
     """Store configuration, .efbak encrypted backup/restore, and Ed25519 license install."""
 
     license_changed = Signal(object)
+    store_settings_changed = Signal(object)
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -46,7 +47,7 @@ class SettingsScreen(QWidget):
         root.addWidget(title)
 
         # Store & VietQR settings
-        store_box = QGroupBox("Thông tin cửa hàng & Tài khoản VietQR")
+        store_box = QGroupBox("Thông tin cửa hàng && Tài khoản VietQR")
         form = QFormLayout(store_box)
         self.store_name_input = QLineEdit()
         self.store_name_input.setObjectName("setStoreName")
@@ -78,7 +79,7 @@ class SettingsScreen(QWidget):
         root.addWidget(store_box)
 
         # Encrypted .efbak backup/restore group
-        self.backup_box = QGroupBox("Sao lưu & Khôi phục Dữ liệu Mã hóa (.efbak)")
+        self.backup_box = QGroupBox("Sao lưu && Khôi phục Dữ liệu Mã hóa (.efbak)")
         bak_layout = QVBoxLayout(self.backup_box)
         bak_btns = QHBoxLayout()
 
@@ -101,7 +102,7 @@ class SettingsScreen(QWidget):
             self.btn_backup_now.setEnabled(False)
             self.btn_restore.setEnabled(False)
             self.lbl_backup_note.setText(
-                "SQL Server: sao lưu bằng BACKUP DATABASE (Milestone 4)"
+                "SQL Server: sao lưu bằng lệnh BACKUP DATABASE của hệ quản trị CSDL"
             )
         else:
             self.lbl_backup_note.setText(
@@ -168,7 +169,8 @@ class SettingsScreen(QWidget):
                 bank_account_no=self.bank_acc_input.text().strip(),
                 bank_account_name=self.bank_holder_input.text().strip(),
             )
-            self._services.settings.save_store_settings(dto)
+            saved = self._services.settings.save_store_settings(dto)
+            self.store_settings_changed.emit(saved)
             messages.show_info(self, "Lưu cài đặt", "Đã lưu thông tin cửa hàng thành công.")
         except (ValidationError, ValueError) as exc:
             messages.show_error(self, str(exc))
@@ -212,14 +214,14 @@ class SettingsScreen(QWidget):
                 "Sao lưu thành công",
                 f"Đã tạo bản sao lưu mã hóa:\n{res.backup_path}",
             )
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
 
     def _on_restore(self) -> None:
         efbak_path = messages.choose_open_file(
             self,
             "Chọn tệp sao lưu .efbak",
-            "ElectroFlow Backup (*.efbak)",
+            "Tệp sao lưu dữ liệu (*.efbak)",
         )
         if efbak_path is None:
             return
@@ -245,7 +247,7 @@ class SettingsScreen(QWidget):
                 "Khôi phục hoàn tất",
                 "Khôi phục thành công. Vui lòng khởi động lại ứng dụng.",
             )
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
 
     def _on_install_license(self) -> None:
@@ -265,5 +267,5 @@ class SettingsScreen(QWidget):
             self.set_license_status(status)
             self.license_changed.emit(status)
             messages.show_info(self, "Kích hoạt thành công", status.message)
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)

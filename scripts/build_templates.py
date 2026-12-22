@@ -77,12 +77,12 @@ def build_and_verify_templates() -> tuple[Path, Path, Path]:
         customer_type="CONTRACTOR",
     )
     sample_settings = {
-        "store_name": "CỬA HÀNG VẬT TƯ ĐIỆN NƯỚC MINH ĐỨC",
-        "store_address": "Số 42 Phố Đại La",
-        "store_phone": "0904.123.456",
-        "bank_bin": "970436",
-        "bank_account_no": "0011001234567",
-        "bank_account_name": "NGUYEN VAN MINH",
+        "store_name": "Cửa hàng Tuyên Ninh",
+        "store_address": "943 Nguyễn Tất Thành, Quỳnh Mai, Nghệ An",
+        "store_phone": "0986 082 318 - 0977 408 678",
+        "bank_bin": "970418",
+        "bank_account_no": "5150460396",
+        "bank_account_name": "NGUYEN THI NINH",
     }
 
     ctx = build_invoice_export_context(sample_inv, sample_cust, sample_settings)

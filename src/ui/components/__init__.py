@@ -11,6 +11,7 @@ from src.ui.components.product_dialog import (
     StockImportDialog,
 )
 from src.ui.components.search_popup import SearchPopup, SearchSuggestion
+from src.ui.components.store_info_dialog import StoreInfoDialog
 
 __all__ = [
     "CustomerPickerDialog",
@@ -22,5 +23,6 @@ __all__ = [
     "SearchPopup",
     "SearchSuggestion",
     "StockImportDialog",
+    "StoreInfoDialog",
     "messages",
 ]
