@@ -34,12 +34,12 @@
 
 | STT | Thành viên (MSSV) | GitHub | Nhánh `feature/*` | Phân hệ chính |
 | :-: | :--- | :--- | :--- | :--- |
-| 1 | Nguyễn Thị Linh Giang (`202414091`) | `liggna59` | `feature/core-domain-pos-f1` | Trưởng nhóm CD; Khảo sát Nghệ An, BPC/DFD, `src/core/` (Zero I/O) & POS `F1` |
-| 2 | Nguyễn Quỳnh Trang (`202414405`) | `cien1710` | `feature/database-3nf-inventory-f4` | CSDL 10 bảng 3NF (DDL/DCL/Trigger), Dual-Repo & Kho `F4` |
-| 3 | Phạm Anh Quân (`202414325`) | `phamquan-7706` | `feature/export-office-vietqr-f2` | Xuất Word/Excel công thức động, chống khóa file & VietQR `F2` |
-| 4 | Hoàng Bá Tín (`202414398`) | `hoangbatin12072006-stack` | `feature/ui-pyside6-pos-inventory` | Giao diện PySide6 (3 Quy tắc vàng): QSS, `MainWindow`, `PosScreen`, `InventoryScreen` |
-| 5 | Nguyễn Gia Phong (`202414307`) | `phongnguyen02` | `feature/revision-f5-tax-fifo-f3` | Sửa `-R1`/Hủy mềm (`F5`), Thuế 2 Sheet/XML & Gạch nợ FIFO (`F3`) |
-| 6 | Đặng Minh Tâm (`202414361`) | `DMTam27` | `feature/security-testing-packaging` | Bảo mật `.efbak`/`Ed25519`, 55 Test (`SQLite`, `SQL Server`, `pytest-qt`), `PyInstaller` & CI |
+| 1 | Nguyễn Thị Linh Giang (`202414091`) | `liggna59` | `feature/core-domain-pos-f1` | Trưởng nhóm CD; `src/core/` (Zero I/O), POS `F1` & Unit test lõi |
+| 2 | Nguyễn Quỳnh Trang (`202414405`) | `cien1710` | `feature/database-3nf-inventory-f4` | CSDL 10 bảng 3NF (DDL/DCL/Trigger), Dual-Repo, Kho `F4` & test SQLite/SQL Server |
+| 3 | Phạm Anh Quân (`202414325`) | `phamquan-7706` | `feature/export-office-vietqr-f2` | Xuất Word/Excel công thức động, chống khóa file, mẫu biểu & VietQR `F2` |
+| 4 | Hoàng Bá Tín (`202414398`) | `hoangbatin12072006-stack` | `feature/ui-pyside6-pos-inventory` | Giao diện PySide6 (QSS, `MainWindow`, `PosScreen`, `InventoryScreen`) & test UI `pytest-qt` |
+| 5 | Nguyễn Gia Phong (`202414307`) | `phongnguyen02` | `feature/revision-f5-tax-fifo-f3` | Sửa `-R1`/Hủy mềm (`F5`), Thuế 2 Sheet/XML, Gạch nợ FIFO (`F3`) & test tích hợp |
+| 6 | Đặng Minh Tâm (`202414361`) | `DMTam27` | `feature/security-testing-packaging` | Bảo mật `.efbak`/`Ed25519`, test E2E bảo mật, `PyInstaller` & CI (`REQUIRE_SQLSERVER=1`) |
 
 Chi tiết phân công cân bằng theo từng chức năng chính và quy trình làm việc nhóm xem tại [CONTRIBUTE.md](CONTRIBUTE.md).
 

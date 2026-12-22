@@ -108,7 +108,7 @@ class ReportTaxScreen(QWidget):
         self.lbl_margin.setObjectName("lblMargin")
         self.lbl_vat = QLabel("Thuế GTGT 1%: 0 đ")
         self.lbl_vat.setObjectName("lblVat")
-        self.lbl_pit = QLabel("Thuế TNCN 0.5%: 0 đ")
+        self.lbl_pit = QLabel("Thuế TNCN 0,5%: 0 đ")
         self.lbl_pit.setObjectName("lblPit")
 
         self.lbl_cogs.setVisible(False)
@@ -159,7 +159,7 @@ class ReportTaxScreen(QWidget):
         chdr = self.debt_customer_table.horizontalHeader()
         chdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         chdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col_i, width in ((1, 112), (2, 94), (3, 102)):
+        for col_i, width in ((1, 102), (2, 82), (3, 98)):
             self.debt_customer_table.setColumnWidth(col_i, width)
         self.debt_customer_table.itemSelectionChanged.connect(self._on_debt_customer_selected)
 
@@ -173,11 +173,11 @@ class ReportTaxScreen(QWidget):
         uhdr = self.unpaid_table.horizontalHeader()
         uhdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         uhdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col_i, width in ((1, 96), (2, 98), (3, 84), (4, 102)):
+        for col_i, width in ((1, 102), (2, 106), (3, 98), (4, 114)):
             self.unpaid_table.setColumnWidth(col_i, width)
 
-        debt_tables.addWidget(self.debt_customer_table, stretch=10)
-        debt_tables.addWidget(self.unpaid_table, stretch=10)
+        debt_tables.addWidget(self.debt_customer_table, stretch=9)
+        debt_tables.addWidget(self.unpaid_table, stretch=11)
         debt_layout.addLayout(debt_tables)
 
         pay_row = QHBoxLayout()
@@ -244,8 +244,12 @@ class ReportTaxScreen(QWidget):
 
         self.daily_table.setRowCount(len(summary.daily_rows))
         for idx, row in enumerate(summary.daily_rows):
+            try:
+                sale_date_str = date.fromisoformat(row.sale_date).strftime("%d/%m/%Y")
+            except ValueError:
+                sale_date_str = row.sale_date
             vals = (
-                row.sale_date,
+                sale_date_str,
                 str(row.invoice_count),
                 fmt_vnd(row.revenue),
                 fmt_vnd(row.cogs),

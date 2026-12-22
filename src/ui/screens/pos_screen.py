@@ -99,12 +99,12 @@ class PosScreen(QWidget):
         hdr = self.cart_table.horizontalHeader()
         hdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for col_i, width in ((0, 50), (2, 64), (3, 56), (4, 102), (5, 118), (6, 102), (7, 102)):
+        for col_i, width in ((0, 44), (2, 56), (3, 44), (4, 92), (5, 104), (6, 90), (7, 90)):
             self.cart_table.setColumnWidth(col_i, width)
         self.cart_table.setColumnHidden(6, True)
         self.cart_table.setColumnHidden(7, True)
         self.cart_table.itemChanged.connect(self._on_cart_item_edited)
-        body.addWidget(self.cart_table, stretch=5)
+        body.addWidget(self.cart_table, stretch=11)
 
         # Right checkout panel
         right_panel = QVBoxLayout()
@@ -182,7 +182,7 @@ class PosScreen(QWidget):
         right_panel.addWidget(self.btn_save_docx)
         right_panel.addWidget(self.btn_save_both)
 
-        body.addLayout(right_panel, stretch=2)
+        body.addLayout(right_panel, stretch=4)
         root.addLayout(body, stretch=1)
 
     def _setup_shortcuts(self) -> None:
