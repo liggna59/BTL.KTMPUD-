@@ -51,19 +51,19 @@ def redact_sensitive(data: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def default_log_dir() -> Path:
-    """Resolve %LOCALAPPDATA%\\ElectroFlowPOS\\logs with local fallback."""
+    """Resolve %LOCALAPPDATA%\\QuanLyBanHang\\logs with local fallback."""
     local_app_data = os.getenv("LOCALAPPDATA")
     if local_app_data:
-        return Path(local_app_data) / "ElectroFlowPOS" / "logs"
+        return Path(local_app_data) / "QuanLyBanHang" / "logs"
     return Path("logs")
 
 
 def setup_logger(
     log_dir: Path | None = None,
     level: str = "INFO",
-    name: str = "electroflow",
+    name: str = "quanlybanhang",
 ) -> logging.Logger:
-    """Configure 14-day rotating UTF-8 file logger for ElectroFlow POS."""
+    """Configure 14-day rotating UTF-8 file logger."""
     logger = logging.getLogger(name)
     numeric_level = getattr(logging, level.strip().upper(), logging.INFO)
     logger.setLevel(numeric_level)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.pricing import ensure_decimal, round_vnd
 
 _DIGITS = (
@@ -69,7 +69,7 @@ def number_to_vn_words(amount: Decimal | int) -> str:
     """Convert a non-negative VND Decimal/int amount into Vietnamese words."""
     dec_amount = ensure_decimal(amount)
     if dec_amount < Decimal("0"):
-        raise ElectroFlowError(
+        raise AppError(
             ErrorCode.ERR_INVALID_INPUT,
             "Số tiền chuyển đổi sang chữ không được âm.",
         )

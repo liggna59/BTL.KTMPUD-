@@ -8,7 +8,7 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.models import (
     CustomerDTO,
     DailyProfitRowDTO,
@@ -31,7 +31,7 @@ __all__ = [
 
 def _month_window(year: int, month: int) -> tuple[datetime, datetime]:
     if year < 2000 or month < 1 or month > 12:
-        raise ElectroFlowError(
+        raise AppError(
             ErrorCode.ERR_INVALID_INPUT,
             f"Kỳ kê khai không hợp lệ: {year:04d}-{month:02d}",
         )

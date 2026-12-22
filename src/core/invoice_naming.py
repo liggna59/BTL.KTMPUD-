@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Literal
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.text_normalizer import build_safe_customer_slug
 
 _INVOICE_CODE_RE = re.compile(r"^HD-(\d{8})-(\d{4})(?:-R(\d+))?$")
@@ -30,12 +30,12 @@ def format_invoice_code(
 ) -> str:
     """Format canonical invoice code ``HD-YYYYMMDD-XXXX`` or ``HD-YYYYMMDD-XXXX-R{n}``."""
     if daily_seq <= 0 or daily_seq > 9999:
-        raise ElectroFlowError(
+        raise AppError(
             ErrorCode.ERR_INVALID_INPUT,
             "Số thứ tự hóa đơn trong ngày phải nằm trong khoảng 1..9999.",
         )
     if revision_no < 0:
-        raise ElectroFlowError(
+        raise AppError(
             ErrorCode.ERR_INVALID_INPUT,
             "Số phiên bản sửa hóa đơn không được âm.",
         )
@@ -70,7 +70,7 @@ def next_revision_code(current_invoice_code: str) -> tuple[str, int]:
     """
     parsed = parse_invoice_code(current_invoice_code)
     if parsed is None:
-        raise ElectroFlowError(
+        raise AppError(
             ErrorCode.ERR_INVALID_INPUT,
             f"Mã hóa đơn không đúng định dạng chuẩn HD-YYYYMMDD-XXXX: {current_invoice_code!r}",
         )
@@ -85,7 +85,24 @@ def build_invoice_export_filename(
     invoice_code: str,
     customer_name: str | None,
     ext: Literal["docx", "xlsx"],
+    *,
+    sale_date: date | datetime | None = None,
+    seq_suffix: int | None = None,
 ) -> str:
-    """Build standardized export filename ``{invoice_code}_{Customer_Slug}.{ext}``."""
+    """Build export filename ``{Customer_Slug}_{DD-MM-YYYY}[_R{n}][_02].{ext}``."""
     slug = build_safe_customer_slug(customer_name)
-    return f"{invoice_code.strip()}_{slug}.{ext}"
+    parsed = parse_invoice_code(invoice_code)
+    if sale_date is not None:
+        date_str = sale_date.strftime("%d-%m-%Y")
+    elif parsed is not None:
+        dp = parsed.date_part
+        date_str = f"{dp[6:8]}-{dp[4:6]}-{dp[0:4]}"
+    else:
+        date_str = invoice_code.strip()
+
+    stem = f"{slug}_{date_str}"
+    if parsed is not None and parsed.revision_no > 0:
+        stem = f"{stem}_R{parsed.revision_no}"
+    if seq_suffix is not None and seq_suffix > 1:
+        stem = f"{stem}_{seq_suffix:02d}"
+    return f"{stem}.{ext}"

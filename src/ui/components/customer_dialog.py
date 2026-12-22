@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.core.errors import ElectroFlowError
+from src.core.errors import AppError
 from src.core.models import CustomerDTO
 from src.ui.app_context import AppServices
 from src.ui.components import messages
@@ -59,7 +59,7 @@ class CustomerPickerDialog(QDialog):
         self.new_type.addItem("Khách lẻ", "RETAIL")
         self.new_type.addItem("Thợ thầu", "CONTRACTOR")
 
-        self.btn_quick_create = QPushButton("Tạo & Chọn")
+        self.btn_quick_create = QPushButton("Tạo && Chọn")
         self.btn_quick_create.setObjectName("btnCustQuickCreate")
         self.btn_quick_create.clicked.connect(self._create_and_accept)
 
@@ -122,8 +122,8 @@ class CustomerPickerDialog(QDialog):
             )
             self._selected = self._services.debt.upsert_customer(dto)
             self.accept()
-        except (ElectroFlowError, ValueError) as exc:
-            messages.show_error(self, exc if isinstance(exc, ElectroFlowError) else str(exc))
+        except (AppError, ValueError) as exc:
+            messages.show_error(self, exc if isinstance(exc, AppError) else str(exc))
 
     @staticmethod
     def ask(parent: QWidget | None, services: AppServices) -> CustomerDTO | None:

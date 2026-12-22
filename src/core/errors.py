@@ -1,4 +1,4 @@
-"""Standardized error codes and domain exceptions for ElectroFlow POS."""
+"""Standardized error codes and domain exceptions for the retail management application."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ DEFAULT_ERROR_MESSAGES: dict[ErrorCode, str] = {
 DELETE_FORBIDDEN_TOKEN = "DELETE_FORBIDDEN"
 
 
-class ElectroFlowError(Exception):
+class AppError(Exception):
     """Domain/application error carrying a standardized ErrorCode and Vietnamese message."""
 
     def __init__(

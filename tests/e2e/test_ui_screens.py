@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.serialization import (
 from PySide6.QtWidgets import QApplication
 from scripts.keygen_ed25519 import sign_license
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.models import CartItemDTO, CartState, CreateInvoiceRequest
 from src.infra.license_ed25519 import compute_machine_id
 from src.main import build_app_config, create_app_services
@@ -32,6 +32,7 @@ from src.ui.components import (
     EditModeDialog,
     ExcelImportPreviewDialog,
     InvoiceEditDialog,
+    StoreInfoDialog,
     messages,
 )
 from src.ui.formatting import fmt_vnd, parse_money, parse_qty
@@ -68,7 +69,7 @@ def app_services(tmp_path: Path, test_keys: _KeyBundle) -> AppServices:
     root = project_root()
     cfg = AppConfig(
         db_provider="sqlite",
-        sqlite_path=tmp_path / "electroflow.db",
+        sqlite_path=tmp_path / "quanlybanhang.db",
         export_dir=tmp_path / "HoaDon",
         backup_dir=tmp_path / "backups",
         backup_max_keep=30,
@@ -151,7 +152,7 @@ def test_cart_history_50_steps_and_formatting_helpers() -> None:
     assert fmt_vnd(Decimal("1250000")) == "1.250.000 đ"
     assert parse_money("1.250.000 đ") == Decimal("1250000")
     assert parse_qty("0,5") == Decimal("0.5")
-    with pytest.raises(ElectroFlowError) as exc:
+    with pytest.raises(AppError) as exc:
         parse_qty("abc")
     assert exc.value.code == ErrorCode.ERR_INVALID_INPUT
 
@@ -175,8 +176,8 @@ def test_main_window_navigation_shortcut_bar_and_license_read_only(
         "Bán hàng",
         "Kho hàng",
         "Hóa đơn cũ",
-        "Thuế & Lợi nhuận",
-        "Sao lưu & Cài đặt",
+        "Thuế && Lợi nhuận",
+        "Sao lưu && Cài đặt",
     ]
     assert win.shortcut_bar.text() == SHORTCUT_BAR_TEXT
     assert win.read_only_banner.isVisible() is True
@@ -217,7 +218,7 @@ def test_pos_screen_search_duplicate_undo_cost_toggle_and_save(
     # Empty cart F8 -> ERR_CART_EMPTY
     pos.shortcuts["F8"].activated.emit()
     assert any(
-        isinstance(e, ElectroFlowError) and e.code == ErrorCode.ERR_CART_EMPTY
+        isinstance(e, AppError) and e.code == ErrorCode.ERR_CART_EMPTY
         for e in captured_messages["error"]
     )
 
@@ -445,7 +446,7 @@ def test_history_screen_revision_r1_reexport_and_cancel(
     hist.invoice_table.selectRow(active_row)
     hist.btn_reexport_docx.click()
     month_dir = app_services.config.export_dir / datetime.now().strftime("%Y-%m")
-    assert any("-R1_" in p.name and p.suffix == ".docx" for p in month_dir.iterdir())
+    assert any("_R1." in p.name and p.suffix == ".docx" for p in month_dir.iterdir())
 
     monkeypatch.setattr(messages, "ask_text", lambda *args: "Khách trả lại hàng")
     monkeypatch.setattr(messages, "confirm", lambda *args: True)
@@ -499,7 +500,7 @@ def test_report_tax_screen_profit_visibility_and_fifo_debt(
     rpt.debt_pay_input.setText("400000")
     rpt.btn_pay_fifo.click()
     assert any(
-        isinstance(e, ElectroFlowError) and e.code == ErrorCode.ERR_DEBT_OVERPAY
+        isinstance(e, AppError) and e.code == ErrorCode.ERR_DEBT_OVERPAY
         for e in captured_messages["error"]
     )
 
@@ -526,7 +527,7 @@ def test_settings_screen_save_store_and_create_efbak_backup(
 
     monkeypatch.setattr(messages, "ask_password", lambda *args: "MatKhauBackup@123")
     settings_ui.btn_backup_now.click()
-    backups = list(app_services.config.backup_dir.glob("ElectroFlow_*.efbak"))
+    backups = list(app_services.config.backup_dir.glob("SaoLuu_*.efbak"))
     assert len(backups) == 1
 
 
@@ -564,4 +565,165 @@ def test_entry_wiring_build_app_config_and_main_window(
     win = MainWindow(services, lic_status)
     qtbot.addWidget(win)
     win.show()
-    assert "ElectroFlow POS v1.0" in win.windowTitle()
+    assert "electroflow" not in win.windowTitle().lower()
+    assert "electroflow" not in win.brand_label.text().lower()
+    assert win.windowTitle() == "Cửa hàng Tuyên Ninh"
+    assert win.brand_label.text() == "Cửa hàng Tuyên Ninh"
+    assert services.settings.is_store_configured() is False
+
+
+def test_store_info_dialog_validation_persistence_and_live_branding(
+    qtbot,
+    app_services: AppServices,
+    captured_messages: dict[str, list[Any]],
+) -> None:
+    """Test 12: StoreInfoDialog validates 3 fields, preserves bank info, updates MainWindow."""
+    lic_status = app_services.license.check_license(app_services.config.license_path)
+    win = MainWindow(app_services, lic_status)
+    qtbot.addWidget(win)
+    win.show()
+
+    # Initial seeded store info matches Tuyên Ninh invoice header
+    initial = app_services.settings.get_store_settings()
+    assert initial.store_name == "Cửa hàng Tuyên Ninh"
+    assert initial.store_address == "943 Nguyễn Tất Thành, Quỳnh Mai, Nghệ An"
+    assert initial.store_phone == "0986 082 318 - 0977 408 678"
+    assert initial.bank_bin == "970418"
+    assert initial.bank_account_no == "5150460396"
+    assert initial.bank_account_name == "NGUYEN THI NINH"
+    assert win.windowTitle() == "Cửa hàng Tuyên Ninh"
+    assert win.brand_label.text() == "Cửa hàng Tuyên Ninh"
+
+    # Empty required field rejected with inline error and warning
+    dlg = StoreInfoDialog(app_services.settings, parent=win, first_run=True)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    dlg.store_name_input.setText("   ")
+    dlg.store_address_input.setText("")
+    dlg.store_phone_input.setText("")
+    dlg.btn_save.click()
+    assert dlg.saved_settings is None
+    assert dlg.lbl_error.isVisible() is True
+    assert dlg.store_name_input.property("invalid") == "true"
+    assert captured_messages["warning"]
+
+    # Valid update persists 3 fields, marks configured, preserves BIDV bank info
+    dlg.store_name_input.setText("Vật tư Điện nước An Phát")
+    dlg.store_address_input.setText("12 Lê Lợi, Quỳnh Mai, Nghệ An")
+    dlg.store_phone_input.setText("0911 222 333")
+    dlg.btn_save.click()
+    assert dlg.saved_settings is not None
+    assert app_services.settings.is_store_configured() is True
+    updated = app_services.settings.get_store_settings()
+    assert updated.store_name == "Vật tư Điện nước An Phát"
+    assert updated.store_address == "12 Lê Lợi, Quỳnh Mai, Nghệ An"
+    assert updated.store_phone == "0911 222 333"
+    assert updated.bank_bin == "970418"
+    assert updated.bank_account_no == "5150460396"
+
+    win.refresh_store_branding()
+    assert win.windowTitle() == "Vật tư Điện nước An Phát"
+    assert win.brand_label.text() == "Vật tư Điện nước An Phát"
+    assert "electroflow" not in win.windowTitle().lower()
+
+    # SettingsScreen save also updates MainWindow title and sidebar live
+    win.switch_to(4)
+    win.settings_screen.store_name_input.setText("Cửa hàng Tuyên Ninh")
+    win.settings_screen.store_addr_input.setText("943 Nguyễn Tất Thành, Quỳnh Mai, Nghệ An")
+    win.settings_screen.store_phone_input.setText("0986 082 318 - 0977 408 678")
+    win.settings_screen._read_only = False
+    win.settings_screen.btn_save_settings.setEnabled(True)
+    win.settings_screen.btn_save_settings.click()
+    assert win.windowTitle() == "Cửa hàng Tuyên Ninh"
+    assert win.brand_label.text() == "Cửa hàng Tuyên Ninh"
+
+
+def test_inventory_hides_sku_and_pos_save_only_no_export(
+    qtbot,
+    app_services: AppServices,
+) -> None:
+    """Verify SKU column/field removed from UI and Ctrl+S saves invoice without Word/Excel."""
+    from src.ui.components.product_dialog import ProductEditDialog
+
+    inv = InventoryScreen(app_services)
+    qtbot.addWidget(inv)
+    headers = [inv.product_table.horizontalHeaderItem(i).text() for i in range(8)]
+    assert inv.product_table.columnCount() == 8
+    assert "SKU" not in headers
+    assert headers[0] == "Tên hàng"
+    assert headers[7] == "Giá vốn"
+    assert inv.product_table.isColumnHidden(7)
+    inv.chk_show_cost.setChecked(True)
+    assert not inv.product_table.isColumnHidden(7)
+
+    # ProductEditDialog auto-generates SKU internally when blank
+    cats = app_services.product.list_categories()
+    dlg = ProductEditDialog(cats, product=None)
+    qtbot.addWidget(dlg)
+    dlg.name_input.setText("Cút nối PVC phi 34")
+    dlg.price_input.setText("12000")
+    dlg._on_save()
+    assert dlg._result is not None
+    assert dlg._result.sku.startswith("VT-")
+
+    # PosScreen Ctrl+S save-only writes DB invoice with zero exported files
+    pos = PosScreen(app_services)
+    qtbot.addWidget(pos)
+    pos.pos_search.setText("27 pvc")
+    pos.search_popup.choose_current()
+    assert len(pos.history.current.items) == 1
+
+    saved_codes: list[str] = []
+    pos.invoice_saved.connect(saved_codes.append)
+    pos.shortcuts["Ctrl+S"].activated.emit()
+
+    assert len(saved_codes) == 1
+    assert len(pos.history.current.items) == 0
+    assert list(app_services.config.export_dir.rglob("*.docx")) == []
+    assert list(app_services.config.export_dir.rglob("*.xlsx")) == []
+
+
+def test_export_auto_opens_word_excel_without_blocking_modal(
+    qtbot,
+    app_services: AppServices,
+    captured_messages: dict[str, list[Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When auto_open_exported_file=True, Word/Excel open immediately with no info modal."""
+    from dataclasses import replace
+
+    auto_services = replace(
+        app_services,
+        config=replace(app_services.config, auto_open_exported_file=True),
+    )
+    opened: list[Path] = []
+    monkeypatch.setattr(messages, "open_file_external", lambda p: opened.append(p) or True)
+
+    pos = PosScreen(auto_services)
+    qtbot.addWidget(pos)
+    pos.pos_search.setText("27 pvc")
+    pos.search_popup.choose_current()
+    captured_messages["info"].clear()
+
+    pos.shortcuts["F8"].activated.emit()
+    assert len(opened) == 1 and opened[0].suffix == ".xlsx"
+    assert captured_messages["info"] == []
+
+    # History re-export Word opens immediately without blocking modal
+    hist = HistoryScreen(auto_services)
+    qtbot.addWidget(hist)
+    hist.refresh()
+    hist.invoice_table.selectRow(0)
+    captured_messages["info"].clear()
+    hist.btn_reexport_docx.click()
+    assert len(opened) == 2 and opened[1].suffix == ".docx"
+    assert captured_messages["info"] == []
+
+    # Debt statement Excel opens immediately without blocking modal
+    rpt = ReportTaxScreen(auto_services)
+    qtbot.addWidget(rpt)
+    rpt.load_debt_customers()
+    captured_messages["info"].clear()
+    rpt.btn_debt_xlsx.click()
+    assert len(opened) == 3 and opened[2].suffix == ".xlsx"
+    assert captured_messages["info"] == []

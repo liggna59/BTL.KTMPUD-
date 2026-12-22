@@ -9,7 +9,7 @@ from pathlib import Path
 import openpyxl
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.models import (
     CategoryDTO,
     ProductDTO,
@@ -141,6 +141,22 @@ class ProductService:
         with self._uow_factory() as uow:
             return uow.categories.list_all()
 
+    def create_category(self, name: str, description: str | None = None) -> CategoryDTO:
+        """Create a new product category (or return existing matching name)."""
+        clean = name.strip()
+        if not clean:
+            raise AppError(
+                ErrorCode.ERR_INVALID_INPUT,
+                "Tên nhóm hàng không được để trống.",
+            )
+        with self._uow_factory() as uow:
+            for existing in uow.categories.list_all():
+                if existing.name.strip().lower() == clean.lower():
+                    return existing
+            return uow.categories.create(
+                CategoryDTO(name=clean[:100], description=(description or "").strip() or None)
+            )
+
     def upsert_product(self, product: ProductDTO) -> ProductDTO:
         """Insert or update a product while synchronizing accent-free ``search_text``."""
         normalized_search = normalize_vi_search(f"{product.sku} {product.name}")[:255]
@@ -158,7 +174,7 @@ class ProductService:
         with self._uow_factory() as uow:
             product = uow.products.get_by_id(product_id)
             if product is None:
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     f"Không tìm thấy sản phẩm ID={product_id}.",
                 )
@@ -179,7 +195,7 @@ class ProductService:
         qty_dec = ensure_decimal(quantity)
         cost_dec = ensure_decimal(import_unit_cost)
         if qty_dec <= Decimal("0") or cost_dec < Decimal("0"):
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Số lượng nhập phải > 0 và đơn giá nhập không được âm.",
             )
@@ -187,7 +203,7 @@ class ProductService:
         with self._uow_factory() as uow:
             product = uow.products.get_by_id(product_id)
             if product is None:
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     f"Không tìm thấy sản phẩm ID={product_id}.",
                 )
@@ -206,12 +222,6 @@ class ProductService:
                 import_base_unit_cost=base_unit_cost,
             )
             new_stock = round_qty(product.stock_qty + base_qty)
-
-            uow.products.adjust_stock_and_cost(
-                product_id=product_id,
-                new_stock_qty=new_stock,
-                new_current_cost=new_avg_cost,
-            )
             if product.status == "OUT_OF_STOCK" and new_stock > Decimal("0"):
                 uow.products.upsert(
                     product.model_copy(
@@ -221,6 +231,12 @@ class ProductService:
                             "status": "ACTIVE",
                         }
                     )
+                )
+            else:
+                uow.products.adjust_stock_and_cost(
+                    product_id=product_id,
+                    new_stock_qty=new_stock,
+                    new_current_cost=new_avg_cost,
                 )
 
             movement = uow.stock_movements.add(
@@ -253,14 +269,14 @@ class ProductService:
         """Manually adjust stock quantity in base unit and record ADJUST movement."""
         delta_dec = ensure_decimal(qty_delta)
         if delta_dec == Decimal("0"):
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Số lượng điều chỉnh kiểm kê phải khác 0.",
             )
         with self._uow_factory() as uow:
             product = uow.products.get_by_id(product_id)
             if product is None:
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     f"Không tìm thấy sản phẩm ID={product_id}.",
                 )
@@ -287,7 +303,7 @@ class ProductService:
         conversion_rate | import_qty | import_unit_cost``.
         """
         if not xlsx_path.exists():
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 f"Không tìm thấy tệp Excel nhập kho: {xlsx_path}",
             )
@@ -326,7 +342,7 @@ class ProductService:
                             import_unit_cost=unit_cost,
                         )
                     )
-                except (ValueError, TypeError, ElectroFlowError) as exc:
+                except (ValueError, TypeError, AppError) as exc:
                     errors.append(ExcelImportErrorDTO(row_number=row_idx, message=str(exc)))
         finally:
             wb.close()
@@ -341,7 +357,7 @@ class ProductService:
     ) -> ExcelImportSummaryDTO:
         """Commit validated 7-column Excel import rows in one ACID transaction."""
         if not rows:
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Không có dòng hợp lệ nào để nhập kho từ Excel.",
             )
@@ -389,14 +405,27 @@ class ProductService:
                     row.conversion_rate > Decimal("1")
                     and row.unit_name.strip().lower() != product.base_unit.strip().lower()
                 ):
-                    uow.products.upsert_unit(
-                        product.product_id,
-                        ProductUnitDTO(
-                            unit_name=row.unit_name.strip(),
-                            conversion_rate=row.conversion_rate,
-                            unit_price=row.import_unit_cost,
-                        ),
+                    target_unit = row.unit_name.strip().lower()
+                    existing_alt = next(
+                        (u for u in product.units if u.unit_name.strip().lower() == target_unit),
+                        None,
                     )
+                    if existing_alt is None:
+                        uow.products.upsert_unit(
+                            product.product_id,
+                            ProductUnitDTO(
+                                unit_name=row.unit_name.strip(),
+                                conversion_rate=row.conversion_rate,
+                                unit_price=row.import_unit_cost,
+                            ),
+                        )
+                    elif existing_alt.conversion_rate != row.conversion_rate:
+                        uow.products.upsert_unit(
+                            product.product_id,
+                            existing_alt.model_copy(
+                                update={"conversion_rate": row.conversion_rate}
+                            ),
+                        )
 
                 new_avg_cost = calc_weighted_average_cost(
                     current_stock_qty=product.stock_qty,
@@ -405,11 +434,22 @@ class ProductService:
                     import_base_unit_cost=base_unit_cost,
                 )
                 new_stock = round_qty(product.stock_qty + base_qty)
-                uow.products.adjust_stock_and_cost(
-                    product_id=product.product_id,
-                    new_stock_qty=new_stock,
-                    new_current_cost=new_avg_cost,
-                )
+                if product.status == "OUT_OF_STOCK" and new_stock > Decimal("0"):
+                    uow.products.upsert(
+                        product.model_copy(
+                            update={
+                                "stock_qty": new_stock,
+                                "current_cost": new_avg_cost,
+                                "status": "ACTIVE",
+                            }
+                        )
+                    )
+                else:
+                    uow.products.adjust_stock_and_cost(
+                        product_id=product.product_id,
+                        new_stock_qty=new_stock,
+                        new_current_cost=new_avg_cost,
+                    )
                 uow.stock_movements.add(
                     StockMovementDTO(
                         product_id=product.product_id,
@@ -440,7 +480,7 @@ class ProductService:
         if explicit_rate is not None:
             rate = ensure_decimal(explicit_rate)
             if rate <= Decimal("0"):
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     "Tỷ lệ quy đổi phải lớn hơn 0.",
                 )
@@ -451,7 +491,7 @@ class ProductService:
         for alt in product.units:
             if alt.unit_name.strip().lower() == target:
                 return alt.conversion_rate
-        raise ElectroFlowError(
+        raise AppError(
             ErrorCode.ERR_INVALID_INPUT,
             f"Không tìm thấy đơn vị tính '{unit_name}' cho sản phẩm {product.sku}.",
         )

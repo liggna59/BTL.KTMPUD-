@@ -1,7 +1,7 @@
 [project]
-name = "electroflow-pos"
+name = "quan-ly-ban-hang"
 version = "1.0.0"
-description = "ElectroFlow POS - Local-First Retail Management System for Electrical & Plumbing Stores"
+description = "QuanLyBanHang - Local-First Retail Management System for Electrical & Plumbing Stores"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QLineEdit, QMessageBox, QWidget
 
-from src.core.errors import ElectroFlowError
+from src.core.errors import AppError
 
 
 def show_info(parent: QWidget | None, title: str, text: str) -> None:
@@ -20,9 +20,9 @@ def show_warning(parent: QWidget | None, title: str, text: str) -> None:
     QMessageBox.warning(parent, title, text)
 
 
-def show_error(parent: QWidget | None, err: ElectroFlowError | str) -> None:
-    """Show an error message box using standard ElectroFlowError Vietnamese message."""
-    msg = err.message if isinstance(err, ElectroFlowError) else str(err)
+def show_error(parent: QWidget | None, err: AppError | str) -> None:
+    """Show an error message box using standard AppError Vietnamese message."""
+    msg = err.message if isinstance(err, AppError) else str(err)
     QMessageBox.critical(parent, "Lỗi", msg)
 
 
@@ -88,10 +88,19 @@ def choose_save_file(
     return Path(selected) if selected else None
 
 
-def open_file_external(path: Path) -> None:
-    """Open an exported document with default OS application (best-effort on Windows)."""
+def open_file_external(path: Path) -> bool:
+    """Open an exported document immediately with the default OS app (Windows)."""
+    target = path.resolve()
     if os.name == "nt":
         try:
-            os.startfile(str(path))  # type: ignore[attr-defined]
-        except OSError:
-            pass
+            os.startfile(str(target))  # type: ignore[attr-defined]
+            return True
+        except OSError as exc:
+            show_warning(
+                None,
+                "Không thể mở file tự động",
+                f"Đã lưu tệp tại:\n{target}\n\n"
+                f"Windows chưa mở được bằng Word/Excel ({exc}).",
+            )
+            return False
+    return False

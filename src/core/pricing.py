@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Literal
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 
 PaymentStatus = Literal["PAID", "PARTIAL", "UNPAID"]
 
@@ -25,7 +25,7 @@ def ensure_decimal(val: Decimal | int | str) -> Decimal:
         raise TypeError("Float value is strictly forbidden in business logic; use Decimal.")
     if isinstance(val, Decimal):
         if not val.is_finite():
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Giá trị số phải hữu hạn (không chấp nhận NaN hoặc Infinity).",
             )
@@ -35,16 +35,16 @@ def ensure_decimal(val: Decimal | int | str) -> Decimal:
     if isinstance(val, str):
         cleaned = val.strip()
         if not cleaned:
-            raise ElectroFlowError(ErrorCode.ERR_INVALID_INPUT, "Chuỗi số không được rỗng.")
+            raise AppError(ErrorCode.ERR_INVALID_INPUT, "Chuỗi số không được rỗng.")
         try:
             parsed = Decimal(cleaned)
         except InvalidOperation as exc:
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 f"Giá trị số không hợp lệ: {val!r}",
             ) from exc
         if not parsed.is_finite():
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Giá trị số phải hữu hạn.",
             )
@@ -75,7 +75,7 @@ def convert_to_base_qty(quantity: Decimal, conversion_rate: Decimal) -> Decimal:
     qty_dec = ensure_decimal(quantity)
     rate_dec = ensure_decimal(conversion_rate)
     if qty_dec <= _ZERO or rate_dec <= _ZERO:
-        raise ElectroFlowError(
+        raise AppError(
             ErrorCode.ERR_INVALID_INPUT,
             "Số lượng và tỷ lệ quy đổi phải lớn hơn 0.",
         )
@@ -97,9 +97,9 @@ def calc_weighted_average_cost(
     imp_cost_dec = ensure_decimal(import_base_unit_cost)
 
     if curr_cost_dec < _ZERO or imp_cost_dec < _ZERO:
-        raise ElectroFlowError(ErrorCode.ERR_INVALID_INPUT, "Giá vốn không được âm.")
+        raise AppError(ErrorCode.ERR_INVALID_INPUT, "Giá vốn không được âm.")
     if imp_qty_dec <= _ZERO:
-        raise ElectroFlowError(ErrorCode.ERR_INVALID_INPUT, "Số lượng nhập kho phải lớn hơn 0.")
+        raise AppError(ErrorCode.ERR_INVALID_INPUT, "Số lượng nhập kho phải lớn hơn 0.")
 
     if stock_dec > _ZERO:
         total_value = (stock_dec * curr_cost_dec) + (imp_qty_dec * imp_cost_dec)
@@ -117,9 +117,9 @@ def calc_line_total(quantity: Decimal, unit_price: Decimal) -> Decimal:
     qty_dec = ensure_decimal(quantity)
     price_dec = ensure_decimal(unit_price)
     if qty_dec <= _ZERO:
-        raise ElectroFlowError(ErrorCode.ERR_INVALID_INPUT, "Số lượng phải lớn hơn 0.")
+        raise AppError(ErrorCode.ERR_INVALID_INPUT, "Số lượng phải lớn hơn 0.")
     if price_dec < _ZERO:
-        raise ElectroFlowError(ErrorCode.ERR_INVALID_INPUT, "Đơn giá không được âm.")
+        raise AppError(ErrorCode.ERR_INVALID_INPUT, "Đơn giá không được âm.")
     line_total = round_vnd(qty_dec * price_dec)
     assert line_total >= _ZERO
     return line_total
@@ -148,19 +148,19 @@ def calc_invoice_totals(
     """Compute subtotal, VAT, grand total, debt, and payment status with invariants."""
     normalized_lines = [round_vnd(ensure_decimal(item)) for item in line_totals]
     if not normalized_lines:
-        raise ElectroFlowError(ErrorCode.ERR_CART_EMPTY)
+        raise AppError(ErrorCode.ERR_CART_EMPTY)
 
     discount_dec = round_vnd(ensure_decimal(discount_amount))
     vat_rate_dec = ensure_decimal(vat_rate)
 
     if discount_dec < _ZERO:
-        raise ElectroFlowError(ErrorCode.ERR_INVALID_INPUT, "Chiết khấu không được âm.")
+        raise AppError(ErrorCode.ERR_INVALID_INPUT, "Chiết khấu không được âm.")
     if vat_rate_dec < _ZERO or vat_rate_dec > _HUNDRED:
-        raise ElectroFlowError(ErrorCode.ERR_INVALID_INPUT, "Thuế suất VAT phải từ 0% đến 100%.")
+        raise AppError(ErrorCode.ERR_INVALID_INPUT, "Thuế suất VAT phải từ 0% đến 100%.")
 
     subtotal_amount = sum(normalized_lines, _ZERO)
     if discount_dec > subtotal_amount:
-        raise ElectroFlowError(
+        raise AppError(
             ErrorCode.ERR_INVALID_INPUT,
             "Chiết khấu không được lớn hơn tổng tiền hàng.",
         )
@@ -171,7 +171,7 @@ def calc_invoice_totals(
 
     actual_paid = total_amount if paid_amount is None else round_vnd(ensure_decimal(paid_amount))
     if actual_paid < _ZERO:
-        raise ElectroFlowError(ErrorCode.ERR_INVALID_INPUT, "Số tiền khách trả không được âm.")
+        raise AppError(ErrorCode.ERR_INVALID_INPUT, "Số tiền khách trả không được âm.")
 
     if actual_paid >= total_amount:
         debt_amount = _ZERO

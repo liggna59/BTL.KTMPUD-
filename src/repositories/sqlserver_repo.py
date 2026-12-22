@@ -8,7 +8,7 @@ from decimal import Decimal
 from types import TracebackType
 from typing import Any
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.models import (
     AuditLogDTO,
     CategoryDTO,
@@ -588,7 +588,7 @@ class SqlServerInvoiceRepository(IInvoiceRepository):
         items: list[InvoiceItemRecordDTO],
     ) -> InvoiceRecordDTO:
         if invoice.invoice_id is None:
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Thiếu invoice_id để lưu đè hóa đơn.",
             )
@@ -599,7 +599,7 @@ class SqlServerInvoiceRepository(IInvoiceRepository):
         )
         existing_ids = [int(r["item_id"]) for r in _fetchall_dicts(cur)]
         if len(items) < len(existing_ids):
-            raise ElectroFlowError(
+            raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Chế độ Lưu đè không cho phép xóa bớt dòng hàng do ràng buộc chống xóa dữ liệu "
                 "(DCL/Trigger). Vui lòng chọn Tạo bản mới (-R1).",
@@ -969,6 +969,24 @@ class SqlServerUnitOfWork(IUnitOfWork):
 
     def __enter__(self) -> SqlServerUnitOfWork:
         self._conn = self._open_connection()
+        if self._connection_factory is None:
+            try:
+                # Serialize read-modify-write UoW transactions across sessions
+                # (equivalent to SQLite BEGIN IMMEDIATE; auto-released on commit/rollback).
+                cur = self._conn.cursor()
+                cur.execute(
+                    "DECLARE @res INT; "
+                    "EXEC @res = sp_getapplock "
+                    "@Resource = ?, @LockMode = 'Exclusive', "
+                    "@LockOwner = 'Transaction', @LockTimeout = 10000; "
+                    "IF @res < 0 THROW 50001, 'Could not acquire SQL Server write lock.', 1;",
+                    ("QuanLyBanHang_WriteLock",),
+                )
+            except Exception:
+                self._conn.rollback()
+                self._conn.close()
+                self._conn = None
+                raise
         self.categories = SqlServerCategoryRepository(self._conn)
         self.products = SqlServerProductRepository(self._conn)
         self.customers = SqlServerCustomerRepository(self._conn)

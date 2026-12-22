@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.core.errors import ElectroFlowError
+from src.core.errors import AppError
 from src.core.models import (
     CartItemDTO,
     CreateInvoiceRequest,
@@ -251,7 +251,7 @@ class InvoiceEditDialog(QDialog):
                 line.quantity = parse_qty(item.text())
             else:
                 line.unit_price = parse_money(item.text())
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
         self._sync_table()
 
@@ -285,7 +285,7 @@ class InvoiceEditDialog(QDialog):
                 items=cart_items,
             )
             self.accept()
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
         except (ValidationError, ValueError) as exc:
             messages.show_error(self, f"Dữ liệu hóa đơn chưa hợp lệ: {exc}")

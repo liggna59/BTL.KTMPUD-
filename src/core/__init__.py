@@ -3,7 +3,7 @@
 from src.core.errors import (
     DEFAULT_ERROR_MESSAGES,
     DELETE_FORBIDDEN_TOKEN,
-    ElectroFlowError,
+    AppError,
     ErrorCode,
 )
 from src.core.invoice_naming import (
@@ -63,7 +63,7 @@ __all__ = [
     "DELETE_FORBIDDEN_TOKEN",
     "DailyProfitRowDTO",
     "DebtPaymentDTO",
-    "ElectroFlowError",
+    "AppError",
     "ErrorCode",
     "InvoiceItemRecordDTO",
     "InvoiceRecordDTO",

@@ -1,5 +1,5 @@
 -- =========================================================================
--- ElectroFlow POS — Seed dữ liệu mẫu vật tư điện nước (Idempotent)
+-- Seed dữ liệu mẫu vật tư điện nước (Idempotent)
 -- =========================================================================
 
 INSERT OR IGNORE INTO categories (category_id, name, description) VALUES
@@ -7,7 +7,11 @@ INSERT OR IGNORE INTO categories (category_id, name, description) VALUES
     (2, 'Ống nước & Phụ kiện PVC', 'Ống nhựa PVC Bình Minh, Tiền Phong, co, tê, nối giảm'),
     (3, 'Thiết bị đóng cắt & Ổ cắm', 'Aptomat MCB, công tắc, ổ cắm Sino, Panasonic'),
     (4, 'Thiết bị chiếu sáng', 'Bóng đèn LED bulb, tuýp LED, đèn pha Rạng Đông'),
-    (5, 'Vật tư phụ & Van vòi', 'Băng keo điện, dây rút, van khóa đồng Minh Hòa');
+    (5, 'Vật tư phụ & Van vòi', 'Băng keo điện, dây rút, van khóa đồng Minh Hòa'),
+    (6, 'Tủ lạnh & Điện lạnh', 'Tủ lạnh, điều hòa, tủ đông, bình nóng lạnh'),
+    (7, 'Máy giặt & Gia dụng điện tử', 'Máy giặt, máy sấy, tivi, quạt điện, thiết bị điện tử gia dụng'),
+    (8, 'Bếp từ & Thiết bị nhà bếp', 'Bếp từ, bếp hồng ngoại, nồi cơm điện, ấm siêu tốc, hút mùi'),
+    (9, 'Máy lọc nước & Máy bơm', 'Máy lọc nước RO, lõi lọc, máy bơm tăng áp, bơm dân dụng');
 
 INSERT OR IGNORE INTO products (
     product_id, sku, category_id, name, search_text, base_unit,
@@ -37,10 +41,11 @@ INSERT OR IGNORE INTO customers (customer_id, full_name, search_name, phone, cus
     (3, 'Chú Tuấn Thầu Nước', 'chu tuan thau nuoc', '0987654321', 'CONTRACTOR', '0109998887', '450000', 'Công nợ gối đầu theo công trình');
 
 INSERT OR IGNORE INTO app_settings (setting_key, setting_value) VALUES
-    ('store_name', 'CỬA HÀNG VẬT TƯ ĐIỆN NƯỚC MINH ĐỨC'),
-    ('store_address', 'Số 42 Phố Đại La, Hai Bà Trưng, Hà Nội'),
-    ('store_phone', '0904.123.456'),
-    ('store_tax_code', '0101234567'),
-    ('bank_bin', '970436'),
-    ('bank_account_no', '0011001234567'),
-    ('bank_account_name', 'NGUYEN VAN MINH');
+    ('store_name', 'Cửa hàng Tuyên Ninh'),
+    ('store_address', '943 Nguyễn Tất Thành, Quỳnh Mai, Nghệ An'),
+    ('store_phone', '0986 082 318 - 0977 408 678'),
+    ('store_tax_code', ''),
+    ('bank_bin', '970418'),
+    ('bank_account_no', '5150460396'),
+    ('bank_account_name', 'NGUYEN THI NINH'),
+    ('store_configured', '0');

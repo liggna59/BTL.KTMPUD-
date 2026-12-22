@@ -21,7 +21,7 @@ from docx import Document
 from lxml import etree
 from scripts.keygen_ed25519 import sign_license
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.models import CartItemDTO, CreateInvoiceRequest, ProductDTO
 from src.infra.crypto_aes import EFBAK_MAGIC, decrypt_efbak_bytes, encrypt_efbak_bytes
 from src.infra.invoice_exporter import InvoiceExporter
@@ -45,7 +45,7 @@ from src.services.report_tax_service import ReportTaxService
 @pytest.fixture()
 def seeded_db(tmp_path: Path) -> Path:
     """Create a fresh SQLite WAL DB with 3NF schema + electrical/plumbing seed."""
-    db_path = tmp_path / "electroflow_m2.db"
+    db_path = tmp_path / "quanlybanhang_m2.db"
     init_sqlite_db(db_path, apply_seed=True)
     return db_path
 
@@ -147,6 +147,12 @@ def test_f4_unit_conversion_weighted_avg_and_excel_7col_import(
     assert new_prod.stock_qty == Decimal("15.00")
     assert new_prod.current_cost == Decimal("140000.00")
 
+    # Regression: Excel 7-col import at wholesale cost MUST preserve existing unit selling price
+    existing_cad = svc.get_by_sku("DAY-CAD-2X15")
+    assert existing_cad is not None
+    cuon_unit = next(u for u in existing_cad.units if u.unit_name == "Cuộn")
+    assert cuon_unit.unit_price == Decimal("1050000.00")
+
 
 def test_f1_create_invoice_acid_snapshot_debt_and_rollback(
     seeded_db: Path,
@@ -165,7 +171,7 @@ def test_f1_create_invoice_acid_snapshot_debt_and_rollback(
     assert any(p.sku == "DAY-CAD-2X15" for p in hits)
 
     # Error: debt without customer -> ERR_DEBT_NO_CUSTOMER
-    with pytest.raises(ElectroFlowError) as exc_debt:
+    with pytest.raises(AppError) as exc_debt:
         inv_svc.create_invoice(
             CreateInvoiceRequest(
                 customer_id=None,
@@ -187,7 +193,7 @@ def test_f1_create_invoice_acid_snapshot_debt_and_rollback(
     assert exc_debt.value.code == ErrorCode.ERR_DEBT_NO_CUSTOMER
 
     # Error: stock insufficient when allow_negative_stock=False (Product 10 stock=3)
-    with pytest.raises(ElectroFlowError) as exc_stock:
+    with pytest.raises(AppError) as exc_stock:
         inv_svc.create_invoice(
             CreateInvoiceRequest(
                 customer_id=2,
@@ -324,10 +330,24 @@ def test_f2_vietqr_word_excel_export_and_permission_error_fallback(
         "HD-20261215-0001",
     )
     assert payload.startswith("000201010212")
+    assert "38570010A00000072701270006970436011300110012345670208QRIBFTTA" in payload
     assert "5303704" in payload
     assert "54071480000" in payload
     assert "HD-20261215-0001" in payload
     assert payload[-4:] == crc16_ccitt_false(payload[:-4])
+
+    # NAPAS247 v1.5.2 TLV limits: sub-tag 62/08 <= 25 chars; account no <= 19 chars
+    long_note_payload = build_vietqr_payload(
+        "970418",
+        "5150460396",
+        Decimal("250000"),
+        "Thanh toan hoa don HD-20261222-0009 Tuyen Ninh",
+    )
+    assert "62290825THANH TOAN HOA DON HD-202" in long_note_payload
+    assert long_note_payload[-4:] == crc16_ccitt_false(long_note_payload[:-4])
+    with pytest.raises(AppError) as exc_acc:
+        build_vietqr_payload("970418", "12345678901234567890", Decimal("100000"), "TEST")
+    assert exc_acc.value.code == ErrorCode.ERR_INVALID_INPUT
 
     qr_png = generate_vietqr_png(
         "970436",
@@ -374,8 +394,8 @@ def test_f2_vietqr_word_excel_export_and_permission_error_fallback(
     assert res.docx_path is not None and res.docx_path.exists()
     assert res.xlsx_path is not None and res.xlsx_path.exists()
     assert res.docx_path.parent.name == "2026-12"
-    assert res.docx_path.name == "HD-20261215-0001_Anh_Hung_Tho_Dien.docx"
-    assert res.xlsx_path.name == "HD-20261215-0001_Anh_Hung_Tho_Dien.xlsx"
+    assert res.docx_path.name == "Anh_Hung_Tho_Dien_15-12-2026.docx"
+    assert res.xlsx_path.name == "Anh_Hung_Tho_Dien_15-12-2026.xlsx"
 
     # Verify Word document content & legal separation
     doc = Document(str(res.docx_path))
@@ -529,7 +549,8 @@ def test_f5_overwrite_revision_r1_and_cancel_no_delete(
     assert rev1.invoice.record_status == "ACTIVE"
     # Preserved historical snapshot cost for product 1 = 8500
     assert rev1.invoice.items[0].cost_price_at_sale == Decimal("8500.00")
-    assert rev1.docx_path is not None and "-R1_" in rev1.docx_path.name
+    assert rev1.docx_path is not None and "_R1." in rev1.docx_path.name
+    assert rev1.docx_path.name.startswith("Anh_Hung_Tho_Dien_")
     # Old invoice is REPLACED
     old_after = inv_svc.get_invoice(inv_id)
     assert old_after is not None and old_after.record_status == "REPLACED"
@@ -538,7 +559,7 @@ def test_f5_overwrite_revision_r1_and_cancel_no_delete(
     assert prod_svc.get_product(5).stock_qty == Decimal("22.00")  # type: ignore[union-attr]
 
     # Attempting to edit REPLACED invoice must raise ERR_INVOICE_NOT_ACTIVE
-    with pytest.raises(ElectroFlowError) as exc_not_active:
+    with pytest.raises(AppError) as exc_not_active:
         inv_svc.cancel_invoice(inv_id, reason="Thử hủy bản cũ")
     assert exc_not_active.value.code == ErrorCode.ERR_INVOICE_NOT_ACTIVE
 
@@ -693,7 +714,7 @@ def test_f3_tax_excel_xml_and_debt_fifo(
     assert inv3_cancel.invoice.invoice_code not in chung_tu_codes
 
     # Debt FIFO: Customer 2 owes 110,000 + 250,000 = 360,000
-    with pytest.raises(ElectroFlowError) as exc_over:
+    with pytest.raises(AppError) as exc_over:
         debt_svc.pay_debt_fifo(2, Decimal("400000"))
     assert exc_over.value.code == ErrorCode.ERR_DEBT_OVERPAY
 
@@ -730,13 +751,13 @@ def test_security_efbak_backup_restore_ed25519_license_and_logging(
     assert blob[5:6] == b"\x01"
     assert decrypt_efbak_bytes(blob, "MatKhauChuTiem@2026") == b"SQLite format 3\x00dummy"
 
-    with pytest.raises(ElectroFlowError) as exc_pw:
+    with pytest.raises(AppError) as exc_pw:
         decrypt_efbak_bytes(blob, "SaiMatKhau")
     assert exc_pw.value.code == ErrorCode.ERR_BACKUP_AUTH_FAILED
 
     tampered = bytearray(blob)
     tampered[-5] ^= 0xFF
-    with pytest.raises(ElectroFlowError) as exc_tag:
+    with pytest.raises(AppError) as exc_tag:
         decrypt_efbak_bytes(bytes(tampered), "MatKhauChuTiem@2026")
     assert exc_tag.value.code == ErrorCode.ERR_BACKUP_AUTH_FAILED
 
@@ -766,8 +787,9 @@ def test_security_efbak_backup_restore_ed25519_license_and_logging(
     bak_svc.create_backup("Secret#123", backup_dir, max_keep=2)
     time.sleep(0.02)
     res_latest = bak_svc.create_backup("Secret#123", backup_dir, max_keep=2)
-    remaining_baks = list(backup_dir.glob("ElectroFlow_*.efbak"))
+    remaining_baks = list(backup_dir.glob("SaoLuu_*.efbak"))
     assert len(remaining_baks) == 2
+    assert all("electroflow" not in p.name.lower() for p in remaining_baks)
 
     # Mutate live DB after backup
     prod_svc.upsert_product(
@@ -784,7 +806,7 @@ def test_security_efbak_backup_restore_ed25519_license_and_logging(
     assert prod_svc.get_by_sku("POST-BAK-ONLY") is not None
 
     # Wrong password restore MUST fail and keep live DB untouched
-    with pytest.raises(ElectroFlowError) as exc_bad_res:
+    with pytest.raises(AppError) as exc_bad_res:
         bak_svc.restore_backup(res_latest.backup_path, "WrongPass")
     assert exc_bad_res.value.code == ErrorCode.ERR_BACKUP_AUTH_FAILED
     assert prod_svc.get_by_sku("POST-BAK-ONLY") is not None
@@ -838,6 +860,21 @@ def test_security_efbak_backup_restore_ed25519_license_and_logging(
     assert mismatch.read_only is True
     assert mismatch.error_code == ErrorCode.ERR_LICENSE_INVALID
 
+    # Expired license message must not leak legacy product name
+    expired_bytes = sign_license(
+        priv_raw,
+        machine_id=mid,
+        store_name="Cửa hàng Tuyên Ninh",
+        issued_at="2025-01-01",
+        expires_at="2025-12-31",
+    )
+    expired_path = tmp_path / "expired.key"
+    expired_path.write_bytes(expired_bytes)
+    expired_status = lic_svc.check_license(expired_path, today=date(2026, 12, 16))
+    assert expired_status.read_only is True
+    assert expired_status.error_code == ErrorCode.ERR_LICENSE_INVALID
+    assert "electroflow" not in expired_status.message.lower()
+
     # 4. Logger redaction & 14-day file output
     redacted = redact_sensitive(
         {
@@ -855,9 +892,93 @@ def test_security_efbak_backup_restore_ed25519_license_and_logging(
     assert redacted["phone"] == "[REDACTED]"
 
     log_dir = tmp_path / "logs"
-    logger = setup_logger(log_dir=log_dir, name="electroflow.test_m2")
+    logger = setup_logger(log_dir=log_dir, name="quanlybanhang.test_m2")
     logger.info("M2 log check ok")
     for h in list(logger.handlers):
         logger.removeHandler(h)
         h.close()
     assert any(p.name.startswith("app_") and p.suffix == ".log" for p in log_dir.iterdir())
+
+
+def test_tuyen_ninh_invoice_export_and_excel_import_reactivates_out_of_stock(
+    seeded_db: Path,
+    exporter: InvoiceExporter,
+    tmp_path: Path,
+) -> None:
+    """Verify seeded Tuyên Ninh store metadata renders in Word/Excel and OOS import reactivates."""
+
+    def uow_factory() -> SqliteUnitOfWork:
+        return SqliteUnitOfWork(seeded_db)
+
+    inv_svc = InvoiceService(uow_factory, exporter=exporter)
+    res = inv_svc.create_invoice(
+        CreateInvoiceRequest(
+            customer_id=1,
+            paid_amount=Decimal("46000"),
+            export_format="both",
+            items=(
+                CartItemDTO(
+                    product_id=3,
+                    sku="ONG-PVC-27BM",
+                    product_name="Ống nhựa PVC Bình Minh phi 27 (4m)",
+                    unit_name="cây",
+                    conversion_rate=Decimal("1"),
+                    quantity=Decimal("1"),
+                    unit_price=Decimal("46000"),
+                ),
+            ),
+        ),
+        created_at=datetime(2026, 12, 21, 9, 15, 0),
+    )
+    assert res.docx_path is not None and res.docx_path.exists()
+    assert res.xlsx_path is not None and res.xlsx_path.exists()
+
+    doc = Document(str(res.docx_path))
+    full_text = "\n".join(p.text for p in doc.paragraphs)
+    for tbl in doc.tables:
+        for row in tbl.rows:
+            for cell in row.cells:
+                full_text += "\n" + cell.text
+    assert "Cửa hàng Tuyên Ninh" in full_text
+    assert "943 Nguyễn Tất Thành, Quỳnh Mai, Nghệ An" in full_text
+    assert "0986 082 318 - 0977 408 678" in full_text
+    assert "5150460396" in full_text
+    assert "BIDV" in full_text
+
+    wb = openpyxl.load_workbook(str(res.xlsx_path), data_only=False)
+    ws = wb.active
+    assert ws["A1"].value == "Cửa hàng Tuyên Ninh"
+    assert "943 Nguyễn Tất Thành, Quỳnh Mai, Nghệ An" in str(ws["A2"].value)
+    assert "0986 082 318 - 0977 408 678" in str(ws["A2"].value)
+    wb.close()
+
+    # Importing stock via Excel 7-col into OUT_OF_STOCK product reactivates it
+    prod_svc = ProductService(uow_factory)
+    oos = prod_svc.upsert_product(
+        ProductDTO(
+            sku="OOS-REACT-01",
+            category_id=1,
+            name="Dây thử hết hàng",
+            base_unit="mét",
+            current_cost=Decimal("5000"),
+            selling_price=Decimal("8000"),
+            stock_qty=Decimal("0"),
+            status="OUT_OF_STOCK",
+        )
+    )
+    assert oos.product_id is not None
+    imp_xlsx = tmp_path / "reactivate.xlsx"
+    wb2 = openpyxl.Workbook()
+    ws2 = wb2.active
+    ws2.append(["sku", "name", "category", "unit", "rate", "qty", "unit_cost"])
+    ws2.append(["OOS-REACT-01", "Dây thử hết hàng", "Dây cáp điện", "mét", 1, 25, 5200])
+    wb2.save(str(imp_xlsx))
+    wb2.close()
+
+    preview = prod_svc.preview_excel_import_7col(imp_xlsx)
+    assert len(preview.valid_rows) == 1 and not preview.errors
+    prod_svc.commit_excel_import_7col(list(preview.valid_rows))
+    reloaded = prod_svc.get_product(oos.product_id)
+    assert reloaded is not None
+    assert reloaded.status == "ACTIVE"
+    assert reloaded.stock_qty == Decimal("25.00")

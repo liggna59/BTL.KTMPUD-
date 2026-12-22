@@ -1,4 +1,4 @@
-"""Top-down desktop entrypoint for ElectroFlow POS (PySide6 + Services + Dual-Repo)."""
+"""Top-down desktop entrypoint (PySide6 + Services + Dual-Repo)."""
 
 from __future__ import annotations
 
@@ -34,10 +34,10 @@ from src.ui.resources import load_theme, project_root
 
 
 def load_runtime_env() -> None:
-    """Load runtime configuration from %LOCALAPPDATA%/ElectroFlowPOS/config.env if present."""
+    """Load runtime configuration from %LOCALAPPDATA%\\QuanLyBanHang."""
     local_app_data = os.getenv("LOCALAPPDATA")
     if local_app_data:
-        env_path = Path(local_app_data) / "ElectroFlowPOS" / "config.env"
+        env_path = Path(local_app_data) / "QuanLyBanHang" / "config.env"
         if env_path.exists():
             load_dotenv(env_path)
             return
@@ -71,7 +71,7 @@ def build_app_config() -> AppConfig:
         local_app_data = os.getenv("LOCALAPPDATA")
         candidates: list[Path] = []
         if local_app_data:
-            candidates.append(Path(local_app_data) / "ElectroFlowPOS" / "license.key")
+            candidates.append(Path(local_app_data) / "QuanLyBanHang" / "license.key")
         candidates.append(Path(sys.executable).resolve().parent / "license.key")
         candidates.append(root / "license.key")
         license_path = next(
@@ -92,7 +92,7 @@ def build_app_config() -> AppConfig:
 
     return AppConfig(
         db_provider=provider,
-        sqlite_path=_resolve_path(os.getenv("SQLITE_PATH"), "data/electroflow.db", root),
+        sqlite_path=_resolve_path(os.getenv("SQLITE_PATH"), "data/ban_hang.db", root),
         export_dir=_resolve_path(os.getenv("INVOICE_EXPORT_DIR"), "HoaDon", root),
         backup_dir=_resolve_path(os.getenv("BACKUP_LOCAL_DIR"), "backups", root),
         backup_max_keep=max_keep,
@@ -151,8 +151,10 @@ def create_app_services(config: AppConfig) -> AppServices:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run ElectroFlow POS desktop GUI (supports ``--smoke-test`` for CI verification)."""
-    parser = argparse.ArgumentParser(description="ElectroFlow POS Desktop Application")
+    """Run desktop GUI (supports ``--smoke-test`` for CI verification)."""
+    parser = argparse.ArgumentParser(
+        description="Phần mềm quản lý bán hàng, kho và hóa đơn nội bộ"
+    )
     parser.add_argument(
         "--smoke-test",
         action="store_true",
@@ -163,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     load_runtime_env()
     setup_logger(level=os.getenv("LOG_LEVEL", "INFO"))
 
-    app = QApplication(["ElectroFlowPOS", *qt_args])
+    app = QApplication(["QuanLyBanHang", *qt_args])
     load_theme(app)
 
     config = build_app_config()
@@ -179,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         print("SMOKE_OK")
         return rc
 
+    QTimer.singleShot(0, window.prompt_store_info_if_needed)
     return app.exec()
 
 

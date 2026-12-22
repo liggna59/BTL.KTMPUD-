@@ -1,8 +1,8 @@
 -- =========================================================================
--- ElectroFlow POS — SQL Server DCL Roles & Financial Immutability
--- Chuẩn ET3260 Chương VI (DCL: GRANT / DENY DELETE)
+-- SQL Server DCL Roles & Financial Immutability
+-- Phân quyền tối thiểu & chặn xóa lịch sử tài chính
 -- =========================================================================
-USE ElectroFlowDB;
+USE QuanLyBanHangDB;
 GO
 
 IF DATABASE_PRINCIPAL_ID('role_pos_runtime') IS NULL

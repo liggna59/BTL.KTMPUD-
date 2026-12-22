@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.core.errors import ElectroFlowError
+from src.core.errors import AppError
 from src.core.models import InvoiceExportFormat, InvoiceRecordDTO, RecordStatus
 from src.ui.app_context import AppServices
 from src.ui.components import messages
@@ -67,18 +67,20 @@ class HistoryScreen(QWidget):
         self.date_from_edit.setObjectName("histDateFrom")
         self.date_from_edit.setCalendarPopup(True)
         self.date_from_edit.setDisplayFormat("dd/MM/yyyy")
+        self.date_from_edit.setMinimumWidth(148)
 
         self.date_to_edit = QDateEdit(QDate(today.year, today.month, today.day))
         self.date_to_edit.setObjectName("histDateTo")
         self.date_to_edit.setCalendarPopup(True)
         self.date_to_edit.setDisplayFormat("dd/MM/yyyy")
+        self.date_to_edit.setMinimumWidth(148)
 
         self.status_combo = QComboBox()
         self.status_combo.setObjectName("histStatus")
         self.status_combo.addItem("Tất cả", None)
-        self.status_combo.addItem("Hiệu lực (ACTIVE)", "ACTIVE")
-        self.status_combo.addItem("Đã thay thế (REPLACED)", "REPLACED")
-        self.status_combo.addItem("Đã hủy (CANCELLED)", "CANCELLED")
+        self.status_combo.addItem("Hiệu lực", "ACTIVE")
+        self.status_combo.addItem("Đã thay thế", "REPLACED")
+        self.status_combo.addItem("Đã hủy", "CANCELLED")
 
         self.btn_search = QPushButton("Tìm hóa đơn")
         self.btn_search.setObjectName("btnHistSearch")
@@ -100,12 +102,15 @@ class HistoryScreen(QWidget):
         self.invoice_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.invoice_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.invoice_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.invoice_table.verticalHeader().setVisible(False)
         self.invoice_table.setHorizontalHeaderLabels(
             ["Mã HĐ", "Ngày lập", "Khách hàng", "Tổng tiền", "Đã trả", "Thanh toán", "Trạng thái"]
         )
-        self.invoice_table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.Stretch
-        )
+        ihdr = self.invoice_table.horizontalHeader()
+        ihdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        ihdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        for col_i, width in ((0, 210), (1, 152), (3, 126), (4, 120), (5, 132), (6, 118)):
+            self.invoice_table.setColumnWidth(col_i, width)
         self.invoice_table.itemSelectionChanged.connect(self._on_selection_changed)
         root.addWidget(self.invoice_table, stretch=2)
 
@@ -143,10 +148,15 @@ class HistoryScreen(QWidget):
         self.item_table.setObjectName("historyItemTable")
         self.item_table.setAlternatingRowColors(True)
         self.item_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.item_table.verticalHeader().setVisible(False)
         self.item_table.setHorizontalHeaderLabels(
-            ["Tên hàng (Snapshot)", "ĐVT", "Số lượng", "Đơn giá", "Thành tiền"]
+            ["Tên hàng (lưu lúc bán)", "ĐVT", "Số lượng", "Đơn giá", "Thành tiền"]
         )
-        self.item_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        dhdr = self.item_table.horizontalHeader()
+        dhdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        dhdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for col_i, width in ((1, 80), (2, 95), (3, 135), (4, 145)):
+            self.item_table.setColumnWidth(col_i, width)
         root.addWidget(self.item_table, stretch=1)
 
         self._update_action_buttons()
@@ -289,15 +299,23 @@ class HistoryScreen(QWidget):
                     req,
                     reason=reason,
                 )
-            messages.show_info(
-                self,
-                "Cập nhật hóa đơn thành công",
-                f"Hóa đơn hiệu lực: {res.invoice.invoice_code}",
+            exported_paths = [p for p in (res.docx_path, res.xlsx_path) if p is not None]
+            should_auto_open = (
+                bool(exported_paths) and self._services.config.auto_open_exported_file
             )
+            if should_auto_open:
+                for out_p in exported_paths:
+                    messages.open_file_external(out_p)
             if res.export_warning:
                 messages.show_warning(self, "Cảnh báo xuất file", res.export_warning)
+            if not should_auto_open:
+                messages.show_info(
+                    self,
+                    "Cập nhật hóa đơn thành công",
+                    f"Hóa đơn hiệu lực: {res.invoice.invoice_code}",
+                )
             self.refresh()
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
 
     def _on_cancel_invoice(self) -> None:
@@ -336,7 +354,7 @@ class HistoryScreen(QWidget):
                 f"Hóa đơn {cancelled.invoice_code} đã chuyển sang trạng thái Đã hủy.",
             )
             self.refresh()
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
 
     def _on_reexport(self, fmt: InvoiceExportFormat) -> None:
@@ -346,14 +364,18 @@ class HistoryScreen(QWidget):
         try:
             res = self._services.invoice.reexport_invoice(hdr.invoice_id, fmt)
             out_path = res.docx_path if fmt == "docx" else res.xlsx_path
-            messages.show_info(
-                self,
-                "Xuất lại hóa đơn thành công",
-                f"Đã xuất lại hóa đơn {res.invoice.invoice_code}:\n{out_path}",
+            should_auto_open = (
+                out_path is not None and self._services.config.auto_open_exported_file
             )
+            if should_auto_open and out_path is not None:
+                messages.open_file_external(out_path)
             if res.export_warning:
                 messages.show_warning(self, "Cảnh báo xuất file", res.export_warning)
-            if self._services.config.auto_open_exported_file and out_path is not None:
-                messages.open_file_external(out_path)
-        except ElectroFlowError as exc:
+            if not should_auto_open:
+                messages.show_info(
+                    self,
+                    "Xuất lại hóa đơn thành công",
+                    f"Đã xuất lại hóa đơn {res.invoice.invoice_code}:\n{out_path}",
+                )
+        except AppError as exc:
             messages.show_error(self, exc)

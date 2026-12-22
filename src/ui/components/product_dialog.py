@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+import uuid
+from collections.abc import Callable
 from decimal import Decimal
 
 from pydantic import ValidationError
@@ -21,8 +24,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.core.errors import ElectroFlowError
+from src.core.errors import AppError
 from src.core.models import CategoryDTO, ProductDTO
+from src.core.text_normalizer import normalize_vi_search
 from src.services.product_service import ExcelImportPreviewDTO
 from src.ui.components import messages
 from src.ui.formatting import fmt_qty
@@ -36,10 +40,13 @@ class ProductEditDialog(QDialog):
         categories: list[CategoryDTO],
         product: ProductDTO | None = None,
         parent: QWidget | None = None,
+        *,
+        on_add_category: Callable[[str], CategoryDTO] | None = None,
     ) -> None:
         super().__init__(parent)
         self._existing = product
         self._result: ProductDTO | None = None
+        self._on_add_category = on_add_category
         self.setObjectName("productEditDialog")
         self.setWindowTitle("Sửa vật tư" if product else "Thêm vật tư mới")
         self.resize(480, 460)
@@ -82,9 +89,16 @@ class ProductEditDialog(QDialog):
             if s_idx >= 0:
                 self.status_combo.setCurrentIndex(s_idx)
 
-        form.addRow("Mã SKU (*):", self.sku_input)
+        cat_row = QHBoxLayout()
+        cat_row.addWidget(self.cat_combo, stretch=1)
+        self.btn_add_category = QPushButton("+ Thêm nhóm")
+        self.btn_add_category.setObjectName("btnAddCategory")
+        self.btn_add_category.setVisible(on_add_category is not None)
+        self.btn_add_category.clicked.connect(self._on_create_category)
+        cat_row.addWidget(self.btn_add_category)
+
         form.addRow("Tên vật tư (*):", self.name_input)
-        form.addRow("Nhóm hàng:", self.cat_combo)
+        form.addRow("Nhóm hàng:", cat_row)
         form.addRow("ĐVT cơ sở (*):", self.base_unit_input)
         form.addRow("Giá vốn (đ):", self.cost_input)
         form.addRow("Giá bán (đ):", self.price_input)
@@ -92,6 +106,7 @@ class ProductEditDialog(QDialog):
         form.addRow("Vị trí kệ:", self.location_input)
         form.addRow("Trạng thái:", self.status_combo)
         layout.addLayout(form)
+        self.name_input.setFocus()
 
         btn_row = QHBoxLayout()
         self.btn_cancel = QPushButton("Hủy")
@@ -104,6 +119,27 @@ class ProductEditDialog(QDialog):
         btn_row.addWidget(self.btn_cancel)
         btn_row.addWidget(self.btn_save)
         layout.addLayout(btn_row)
+
+    def _on_create_category(self) -> None:
+        if self._on_add_category is None:
+            return
+        raw = messages.ask_text(
+            self,
+            "Thêm nhóm hàng mới",
+            "Nhập tên nhóm hàng (VD: Tủ lạnh, Máy giặt, Bếp từ, Điều hòa...):",
+        )
+        if raw is None or not raw.strip():
+            return
+        try:
+            created = self._on_add_category(raw.strip())
+        except AppError as exc:
+            messages.show_error(self, exc)
+            return
+        idx = self.cat_combo.findData(created.category_id)
+        if idx < 0:
+            self.cat_combo.addItem(created.name, created.category_id)
+            idx = self.cat_combo.count() - 1
+        self.cat_combo.setCurrentIndex(idx)
 
     def _on_save(self) -> None:
         from src.ui.formatting import parse_money, parse_qty
@@ -120,11 +156,16 @@ class ProductEditDialog(QDialog):
             price = parse_money(self.price_input.text())
             min_txt = self.min_stock_input.text().strip()
             min_alert = Decimal("0") if min_txt == "0" else parse_qty(min_txt)
+            name = self.name_input.text().strip()
+            raw_sku = self.sku_input.text().strip()
+            if not raw_sku:
+                slug = re.sub(r"[^A-Z0-9]+", "", normalize_vi_search(name).upper())[:12] or "VT"
+                raw_sku = f"VT-{slug}-{uuid.uuid4().hex[:4].upper()}"
             self._result = ProductDTO(
                 product_id=self._existing.product_id if self._existing else None,
-                sku=self.sku_input.text().strip(),
+                sku=raw_sku,
                 category_id=int(cat_id),
-                name=self.name_input.text().strip(),
+                name=name,
                 base_unit=self.base_unit_input.text().strip(),
                 current_cost=cost,
                 selling_price=price,
@@ -135,7 +176,7 @@ class ProductEditDialog(QDialog):
                 units=self._existing.units if self._existing else (),
             )
             self.accept()
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
         except (ValidationError, ValueError) as exc:
             messages.show_error(self, f"Dữ liệu vật tư chưa hợp lệ: {exc}")
@@ -145,8 +186,15 @@ class ProductEditDialog(QDialog):
         parent: QWidget | None,
         categories: list[CategoryDTO],
         product: ProductDTO | None = None,
+        *,
+        on_add_category: Callable[[str], CategoryDTO] | None = None,
     ) -> ProductDTO | None:
-        dlg = ProductEditDialog(categories, product=product, parent=parent)
+        dlg = ProductEditDialog(
+            categories,
+            product=product,
+            parent=parent,
+            on_add_category=on_add_category,
+        )
         if dlg.exec() == int(QDialog.DialogCode.Accepted):
             return dlg._result
         return None
@@ -209,7 +257,7 @@ class StockImportDialog(QDialog):
             ref = self.ref_input.text().strip()
             self._result = (unit_name, qty, cost, ref)
             self.accept()
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
 
     @staticmethod

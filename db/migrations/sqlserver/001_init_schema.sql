@@ -1,13 +1,13 @@
 -- =========================================================================
--- ElectroFlow POS — SQL Server Express LocalDB DDL (10 Bảng 3NF + 7 Indexes)
--- Chuẩn ET3260 Chương III & Chương VI
+-- SQL Server Express LocalDB DDL (10 Bảng 3NF + 7 Indexes)
+-- Chuẩn hóa lược đồ quan hệ 3NF
 -- =========================================================================
-IF DB_ID('ElectroFlowDB') IS NULL
+IF DB_ID('QuanLyBanHangDB') IS NULL
 BEGIN
-    CREATE DATABASE ElectroFlowDB;
+    CREATE DATABASE QuanLyBanHangDB;
 END
 GO
-USE ElectroFlowDB;
+USE QuanLyBanHangDB;
 GO
 
 CREATE TABLE dbo.categories (

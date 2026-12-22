@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from src.services.license_service import LicenseStatusDTO
 from src.ui.app_context import AppServices
+from src.ui.components.store_info_dialog import StoreInfoDialog
 from src.ui.screens.history_screen import HistoryScreen
 from src.ui.screens.inventory_screen import InventoryScreen
 from src.ui.screens.pos_screen import PosScreen
@@ -26,7 +28,7 @@ from src.ui.screens.settings_screen import SettingsScreen
 
 SHORTCUT_BAR_TEXT = (
     "[F1] Đơn mới • [F2] Tìm hàng • [F4] Sửa SL • [Ctrl+Z/Y] Hoàn tác • "
-    "[Ctrl+H] Giá vốn • [F8] Lưu & Xuất Excel • [F9] Lưu & Xuất Word • [Ctrl+Shift+S] Xuất cả 2"
+    "[Ctrl+H] Giá vốn • [Ctrl+S] Chỉ lưu • [F8] Excel • [F9] Word • [Ctrl+Shift+S] Cả 2"
 )
 
 
@@ -41,9 +43,8 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__(parent)
         self._services = services
+        self._read_only = bool(license_status.read_only)
         self.setObjectName("mainWindow")
-        store_name = services.settings.get_store_settings().store_name
-        self.setWindowTitle(f"ElectroFlow POS v1.0 — {store_name}")
         self.resize(1280, 780)
 
         central = QWidget()
@@ -68,9 +69,16 @@ class MainWindow(QMainWindow):
         sb_layout.setContentsMargins(0, 8, 0, 8)
         sb_layout.setSpacing(4)
 
-        brand = QLabel("ELECTROFLOW POS")
-        brand.setObjectName("brandTitle")
-        sb_layout.addWidget(brand)
+        self.brand_label = QLabel("")
+        self.brand_label.setObjectName("brandTitle")
+        self.brand_label.setWordWrap(True)
+        self.brand_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        sb_layout.addWidget(self.brand_label)
+
+        self.btn_store_info = QPushButton("Thông tin cửa hàng")
+        self.btn_store_info.setObjectName("storeInfoButton")
+        self.btn_store_info.clicked.connect(lambda: self.open_store_info_dialog(first_run=False))
+        sb_layout.addWidget(self.btn_store_info)
 
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
@@ -79,8 +87,8 @@ class MainWindow(QMainWindow):
             "Bán hàng",
             "Kho hàng",
             "Hóa đơn cũ",
-            "Thuế & Lợi nhuận",
-            "Sao lưu & Cài đặt",
+            "Thuế && Lợi nhuận",
+            "Sao lưu && Cài đặt",
         )
         for idx, label in enumerate(nav_labels):
             btn = QPushButton(label)
@@ -123,10 +131,50 @@ class MainWindow(QMainWindow):
         # Wire cross-screen signals
         self.pos_screen.invoice_saved.connect(self._on_invoice_saved)
         self.settings_screen.license_changed.connect(self.apply_license_status)
+        self.settings_screen.store_settings_changed.connect(
+            lambda _dto: self.refresh_store_branding()
+        )
 
+        self.refresh_store_branding()
         self.apply_license_status(license_status)
         self.switch_to(0)
         self._check_backup_reminder()
+
+    def refresh_store_branding(self) -> None:
+        """Display the configured store name directly in the title bar and sidebar."""
+        dto = self._services.settings.get_store_settings()
+        store_name = dto.store_name.strip()
+        display_name = store_name or "Quản lý bán hàng & hóa đơn"
+        self.setWindowTitle(display_name)
+        self.brand_label.setText(display_name)
+        details = [part for part in (dto.store_address.strip(), dto.store_phone.strip()) if part]
+        tooltip = f"{display_name}\n" + "\n".join(details) if details else display_name
+        self.brand_label.setToolTip(tooltip)
+
+    def open_store_info_dialog(self, *, first_run: bool = False) -> bool:
+        """Open the dedicated Store Info window and immediately refresh branding on save."""
+        dlg = StoreInfoDialog(
+            self._services.settings,
+            parent=self,
+            read_only=self._read_only,
+            first_run=first_run,
+        )
+        accepted = dlg.exec() == dlg.DialogCode.Accepted
+        if accepted:
+            self.refresh_store_branding()
+            self.settings_screen.reload_settings()
+            self.statusBar().showMessage(
+                f"Đã cập nhật thông tin cửa hàng: {self.brand_label.text()}",
+                6000,
+            )
+        return accepted
+
+    def prompt_store_info_if_needed(self) -> None:
+        """Prompt once on interactive startup until store identity is confirmed."""
+        if self._read_only:
+            return
+        if not self._services.settings.is_store_configured():
+            self.open_store_info_dialog(first_run=True)
 
     def switch_to(self, index: int) -> None:
         """Switch active screen in QStackedWidget and refresh view if appropriate."""
@@ -145,6 +193,7 @@ class MainWindow(QMainWindow):
 
     def apply_license_status(self, status: LicenseStatusDTO) -> None:
         """Apply Ed25519 license validation state across banner and all 5 screens."""
+        self._read_only = bool(status.read_only)
         if status.read_only:
             self.read_only_banner.setText(
                 f"CHẾ ĐỘ CHỈ ĐỌC — Bản quyền không hợp lệ ({status.message}). "
@@ -155,6 +204,7 @@ class MainWindow(QMainWindow):
             self.read_only_banner.clear()
             self.read_only_banner.setVisible(False)
 
+        self.btn_store_info.setEnabled(not status.read_only)
         for scr in (
             self.pos_screen,
             self.inventory_screen,

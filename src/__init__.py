@@ -1,1 +1,1 @@
-# ElectroFlow POS package root
+# QuanLyBanHang package root

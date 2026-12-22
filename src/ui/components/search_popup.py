@@ -52,6 +52,9 @@ class SearchPopup(QListWidget):
             item.setData(Qt.ItemDataRole.UserRole, s)
             self.addItem(item)
         if capped:
+            row_h = max(34, self.sizeHintForRow(0) + 4)
+            target_h = min(260, row_h * len(capped) + 12)
+            self.setFixedHeight(target_h)
             self.setCurrentRow(0)
             self.show()
         else:

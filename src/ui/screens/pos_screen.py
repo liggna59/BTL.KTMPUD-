@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.core.errors import ElectroFlowError, ErrorCode
+from src.core.errors import AppError, ErrorCode
 from src.core.models import (
     CartItemDTO,
     CartState,
@@ -92,16 +92,19 @@ class PosScreen(QWidget):
         self.cart_table.setAlternatingRowColors(True)
         self.cart_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.cart_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.cart_table.verticalHeader().setVisible(False)
         self.cart_table.setHorizontalHeaderLabels(
             ["STT", "Tên hàng", "ĐVT", "SL", "Đơn giá", "Thành tiền", "Giá vốn", "Lãi"]
         )
-        self.cart_table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.Stretch
-        )
+        hdr = self.cart_table.horizontalHeader()
+        hdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        for col_i, width in ((0, 44), (2, 56), (3, 44), (4, 92), (5, 104), (6, 90), (7, 90)):
+            self.cart_table.setColumnWidth(col_i, width)
         self.cart_table.setColumnHidden(6, True)
         self.cart_table.setColumnHidden(7, True)
         self.cart_table.itemChanged.connect(self._on_cart_item_edited)
-        body.addWidget(self.cart_table, stretch=3)
+        body.addWidget(self.cart_table, stretch=11)
 
         # Right checkout panel
         right_panel = QVBoxLayout()
@@ -157,11 +160,15 @@ class PosScreen(QWidget):
         self.btn_new_order.setObjectName("btnNewOrder")
         self.btn_new_order.clicked.connect(self._on_new_order)
 
-        self.btn_save_xlsx = QPushButton("[F8] Lưu & Xuất Excel")
+        self.btn_save_only = QPushButton("[Ctrl+S] Chỉ lưu (không xuất file)")
+        self.btn_save_only.setObjectName("btnSaveOnly")
+        self.btn_save_only.clicked.connect(lambda: self._save("none"))
+
+        self.btn_save_xlsx = QPushButton("[F8] Lưu && Xuất Excel")
         self.btn_save_xlsx.setObjectName("btnSaveXlsx")
         self.btn_save_xlsx.clicked.connect(lambda: self._save("xlsx"))
 
-        self.btn_save_docx = QPushButton("[F9] Lưu & Xuất Word")
+        self.btn_save_docx = QPushButton("[F9] Lưu && Xuất Word")
         self.btn_save_docx.setObjectName("btnSaveDocx")
         self.btn_save_docx.clicked.connect(lambda: self._save("docx"))
 
@@ -170,11 +177,12 @@ class PosScreen(QWidget):
         self.btn_save_both.clicked.connect(lambda: self._save("both"))
 
         right_panel.addWidget(self.btn_new_order)
+        right_panel.addWidget(self.btn_save_only)
         right_panel.addWidget(self.btn_save_xlsx)
         right_panel.addWidget(self.btn_save_docx)
         right_panel.addWidget(self.btn_save_both)
 
-        body.addLayout(right_panel, stretch=2)
+        body.addLayout(right_panel, stretch=4)
         root.addLayout(body, stretch=1)
 
     def _setup_shortcuts(self) -> None:
@@ -187,6 +195,7 @@ class PosScreen(QWidget):
             "Ctrl+Z": self._on_undo,
             "Ctrl+Y": self._on_redo,
             "Ctrl+H": self._on_toggle_cost,
+            "Ctrl+S": lambda: self._save("none"),
             "F8": lambda: self._save("xlsx"),
             "F9": lambda: self._save("docx"),
             "Ctrl+Shift+S": lambda: self._save("both"),
@@ -202,6 +211,7 @@ class PosScreen(QWidget):
         """Enable or disable invoice checkout controls based on license validity."""
         self._read_only = flag
         can_write = (not flag) and (not self._saving)
+        self.btn_save_only.setEnabled(can_write)
         self.btn_save_xlsx.setEnabled(can_write)
         self.btn_save_docx.setEnabled(can_write)
         self.btn_save_both.setEnabled(can_write)
@@ -306,7 +316,7 @@ class PosScreen(QWidget):
             else:
                 new_price = parse_money(item.text())
                 if new_price < Decimal("0"):
-                    raise ElectroFlowError(
+                    raise AppError(
                         ErrorCode.ERR_INVALID_INPUT,
                         "Đơn giá không được âm.",
                     )
@@ -314,7 +324,7 @@ class PosScreen(QWidget):
             items_list = list(curr.items)
             items_list[row] = updated_item
             self.history.apply(curr.model_copy(update={"items": tuple(items_list)}))
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
         self._render()
 
@@ -336,7 +346,7 @@ class PosScreen(QWidget):
             return
         try:
             new_qty = parse_qty(raw)
-        except ElectroFlowError as exc:
+        except AppError as exc:
             messages.show_error(self, exc)
             return
         items_list = list(curr.items)
@@ -388,7 +398,7 @@ class PosScreen(QWidget):
             vat_txt = self.vat_input.text().strip()
             vat = Decimal("0") if not vat_txt or vat_txt == "0" else parse_qty(vat_txt)
             if disc < Decimal("0") or vat < Decimal("0") or vat > Decimal("100"):
-                raise ElectroFlowError(
+                raise AppError(
                     ErrorCode.ERR_INVALID_INPUT,
                     "Chiết khấu không được âm và VAT phải trong khoảng 0% - 100%.",
                 )
@@ -397,7 +407,7 @@ class PosScreen(QWidget):
             )
             self._set_invalid(self.discount_input, False)
             self._set_invalid(self.vat_input, False)
-        except ElectroFlowError as exc:
+        except AppError as exc:
             self._set_invalid(self.discount_input, True)
             self.debt_label.setText(exc.message)
         self._render()
@@ -472,7 +482,7 @@ class PosScreen(QWidget):
             c2 = QTableWidgetItem(item.unit_name)
             c2.setFlags(ro_flags)
             c3 = QTableWidgetItem(fmt_qty(item.quantity))
-            c4 = QTableWidgetItem(fmt_qty(item.unit_price))
+            c4 = QTableWidgetItem(fmt_vnd(item.unit_price, suffix=""))
             c5 = QTableWidgetItem(fmt_vnd(item.line_total))
             c5.setFlags(ro_flags)
             for col_i, cell in enumerate((c0, c1, c2, c3, c4, c5)):
@@ -491,7 +501,7 @@ class PosScreen(QWidget):
             self.total_label.setText(f"TỔNG: {fmt_vnd(preview.total_amount)}")
             status_vi = PAYMENT_VI.get(preview.payment_status, preview.payment_status)
             self.debt_label.setText(f"Còn nợ: {fmt_vnd(preview.debt_amount)} ({status_vi})")
-        except ElectroFlowError as exc:
+        except AppError as exc:
             self._set_invalid(self.discount_input, True)
             self.debt_label.setText(exc.message)
         finally:
@@ -510,11 +520,12 @@ class PosScreen(QWidget):
 
         cart = self.history.current
         if not cart.items:
-            messages.show_error(self, ElectroFlowError(ErrorCode.ERR_CART_EMPTY))
+            messages.show_error(self, AppError(ErrorCode.ERR_CART_EMPTY))
             self.pos_search.setFocus()
             return
 
         self._saving = True
+        self.btn_save_only.setEnabled(False)
         self.btn_save_xlsx.setEnabled(False)
         self.btn_save_docx.setEnabled(False)
         self.btn_save_both.setEnabled(False)
@@ -550,34 +561,39 @@ class PosScreen(QWidget):
             if res is None:
                 return
 
-            messages.show_info(
-                self,
-                "Lưu hóa đơn thành công",
-                f"Đã lập và lưu hóa đơn {res.invoice.invoice_code}\n"
-                f"Tổng tiền: {fmt_vnd(res.invoice.total_amount)}",
+            exported_paths = [p for p in (res.docx_path, res.xlsx_path) if p is not None]
+            should_auto_open = (
+                bool(exported_paths) and self._services.config.auto_open_exported_file
             )
+            if should_auto_open:
+                for out_p in exported_paths:
+                    messages.open_file_external(out_p)
             if res.export_warning:
                 messages.show_warning(self, "Cảnh báo xuất file", res.export_warning)
-            if self._services.config.auto_open_exported_file:
-                if res.docx_path is not None:
-                    messages.open_file_external(res.docx_path)
-                if res.xlsx_path is not None:
-                    messages.open_file_external(res.xlsx_path)
+            if not should_auto_open:
+                suffix = " (không xuất file Word/Excel)" if export_format == "none" else ""
+                messages.show_info(
+                    self,
+                    "Lưu hóa đơn thành công",
+                    f"Đã lập và lưu hóa đơn {res.invoice.invoice_code}{suffix}\n"
+                    f"Tổng tiền: {fmt_vnd(res.invoice.total_amount)}",
+                )
 
             self.invoice_saved.emit(res.invoice.invoice_code)
             self._reset_pos_state()
-        except ElectroFlowError as exc:
+        except AppError as exc:
             self._set_invalid(self.discount_input, True)
             messages.show_error(self, exc)
         except ValidationError as exc:
             self._set_invalid(self.discount_input, True)
             messages.show_error(
                 self,
-                ElectroFlowError(ErrorCode.ERR_INVALID_INPUT, str(exc)),
+                AppError(ErrorCode.ERR_INVALID_INPUT, str(exc)),
             )
         finally:
             self._saving = False
             can_write = not self._read_only
+            self.btn_save_only.setEnabled(can_write)
             self.btn_save_xlsx.setEnabled(can_write)
             self.btn_save_docx.setEnabled(can_write)
             self.btn_save_both.setEnabled(can_write)
@@ -590,7 +606,7 @@ class PosScreen(QWidget):
         for _ in range(3):
             try:
                 return self._services.invoice.create_invoice(current_req)
-            except ElectroFlowError as exc:
+            except AppError as exc:
                 if exc.code == ErrorCode.ERR_DEBT_NO_CUSTOMER:
                     messages.show_error(self, exc)
                     cust = CustomerPickerDialog.ask(self, self._services)
