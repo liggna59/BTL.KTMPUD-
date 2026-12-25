@@ -40,6 +40,11 @@ INSERT OR IGNORE INTO customers (customer_id, full_name, search_name, phone, cus
     (2, 'Anh Hùng Thợ Điện', 'anh hung tho dien', '0912345678', 'CONTRACTOR', NULL, '0', 'Thợ điện dân dụng khu vực Hai Bà Trưng'),
     (3, 'Chú Tuấn Thầu Nước', 'chu tuan thau nuoc', '0987654321', 'CONTRACTOR', '0109998887', '450000', 'Công nợ gối đầu theo công trình');
 
+INSERT OR IGNORE INTO suppliers (supplier_id, name, search_name, phone, address, tax_code, total_payable, note) VALUES
+    (1, 'Tổng kho Dây cáp Cadisun Nghệ An', 'tong kho day cap cadisun nghe an', '02383888111', 'KCN Bắc Vinh, TP. Vinh, Nghệ An', '2901234567', '0', 'NPP dây cáp điện dân dụng'),
+    (2, 'Đại lý Ống nhựa Bình Minh Miền Trung', 'dai ly ong nhua binh minh mien trung', '02383666222', 'Quốc lộ 1A, Quỳnh Lưu, Nghệ An', '2907654321', '0', 'Ống PVC, co tê phụ kiện nước'),
+    (3, 'NPP Thiết bị Điện Panasonic & Sino Vinh', 'npp thiet bi dien panasonic sino vinh', '0904555999', 'Đường Quang Trung, TP. Vinh, Nghệ An', '2909988776', '0', 'Aptomat, ổ cắm, đèn LED Rạng Đông');
+
 INSERT OR IGNORE INTO app_settings (setting_key, setting_value) VALUES
     ('store_name', 'Cửa hàng Tuyên Ninh'),
     ('store_address', '943 Nguyễn Tất Thành, Quỳnh Mai, Nghệ An'),

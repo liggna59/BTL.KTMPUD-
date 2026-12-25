@@ -11,6 +11,7 @@ from src.services.debt_service import DebtService
 from src.services.invoice_service import InvoiceService
 from src.services.license_service import LicenseService
 from src.services.product_service import ProductService
+from src.services.purchase_service import PurchaseService
 from src.services.report_tax_service import ReportTaxService
 from src.services.settings_service import SettingsService
 
@@ -29,13 +30,15 @@ class AppConfig:
     auto_open_exported_file: bool
     docx_template_path: Path
     xlsx_template_path: Path
+    sqlserver_conn_str: str = ""
 
 
 @dataclass(frozen=True)
 class AppServices:
-    """Service registry passed to MainWindow and all 5 UI screens (no globals)."""
+    """Service registry passed to MainWindow and all 6 UI screens (no globals)."""
 
     invoice: InvoiceService
+    purchase: PurchaseService
     product: ProductService
     report_tax: ReportTaxService
     debt: DebtService

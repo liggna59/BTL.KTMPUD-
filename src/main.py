@@ -20,12 +20,14 @@ from src.infra.template_builder import (
     ensure_invoice_xlsx_template,
 )
 from src.repositories.sqlite_repo import init_sqlite_db
-from src.repositories.uow import create_uow
+from src.repositories.sqlserver_repo import init_sqlserver_db
+from src.repositories.uow import DEFAULT_SQLSERVER_CONN_STR, create_uow
 from src.services.backup_service import BackupService
 from src.services.debt_service import DebtService
 from src.services.invoice_service import InvoiceService
 from src.services.license_service import LicenseService
 from src.services.product_service import ProductService
+from src.services.purchase_service import PurchaseService
 from src.services.report_tax_service import ReportTaxService
 from src.services.settings_service import SettingsService
 from src.ui.app_context import AppConfig, AppServices
@@ -55,7 +57,8 @@ def _resolve_path(raw: str | None, default_rel: str, root: Path) -> Path:
 def build_app_config() -> AppConfig:
     """Resolve ``AppConfig`` from environment variables with safe workspace fallbacks."""
     root = project_root()
-    provider = os.getenv("DB_PROVIDER", "sqlite").strip().lower() or "sqlite"
+    provider = os.getenv("DB_PROVIDER", "sqlserver").strip().lower() or "sqlserver"
+    sqlserver_conn_str = os.getenv("SQLSERVER_CONN_STR", DEFAULT_SQLSERVER_CONN_STR).strip()
 
     raw_fmt = os.getenv("DEFAULT_INVOICE_FORMAT", "docx").strip().lower()
     fmt: Literal["docx", "xlsx", "both"] = (
@@ -109,13 +112,21 @@ def build_app_config() -> AppConfig:
             "assets/templates/invoice_template.xlsx",
             root,
         ),
+        sqlserver_conn_str=sqlserver_conn_str,
     )
 
 
 def create_app_services(config: AppConfig) -> AppServices:
-    """Initialize DB, templates, exporter, and all 7 domain services."""
+    """Initialize DB, templates, exporter, and all 8 domain services."""
     root = project_root()
-    if config.db_provider == "sqlite":
+    if config.db_provider == "sqlserver":
+        init_sqlserver_db(
+            config.sqlserver_conn_str or DEFAULT_SQLSERVER_CONN_STR,
+            apply_seed=True,
+            ddl_path=root / "db" / "migrations" / "sqlserver" / "001_init_schema.sql",
+            dcl_path=root / "db" / "migrations" / "sqlserver" / "002_dcl_roles.sql",
+        )
+    elif config.db_provider == "sqlite":
         init_sqlite_db(
             config.sqlite_path,
             apply_seed=True,
@@ -124,7 +135,11 @@ def create_app_services(config: AppConfig) -> AppServices:
         )
 
     def uow_factory():
-        return create_uow(config.db_provider, sqlite_path=config.sqlite_path)
+        return create_uow(
+            config.db_provider,
+            sqlite_path=config.sqlite_path,
+            sqlserver_conn_str=config.sqlserver_conn_str or DEFAULT_SQLSERVER_CONN_STR,
+        )
 
     ensure_invoice_docx_template(config.docx_template_path)
     ensure_invoice_xlsx_template(config.xlsx_template_path)
@@ -140,10 +155,16 @@ def create_app_services(config: AppConfig) -> AppServices:
 
     return AppServices(
         invoice=InvoiceService(uow_factory, exporter=exporter),
+        purchase=PurchaseService(uow_factory),
         product=ProductService(uow_factory),
         report_tax=ReportTaxService(uow_factory),
         debt=DebtService(uow_factory),
-        backup=BackupService(config.sqlite_path, uow_factory=uow_factory),
+        backup=BackupService(
+            config.sqlite_path,
+            uow_factory=uow_factory,
+            db_provider=config.db_provider,
+            sqlserver_conn_str=config.sqlserver_conn_str or DEFAULT_SQLSERVER_CONN_STR,
+        ),
         license=LicenseService(),
         settings=SettingsService(uow_factory),
         config=config,

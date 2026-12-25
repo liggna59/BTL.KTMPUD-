@@ -87,7 +87,7 @@ class MainWindow(QMainWindow):
             "Bán hàng",
             "Kho hàng",
             "Hóa đơn cũ",
-            "Thuế && Lợi nhuận",
+            "Thống kê && Thuế",
             "Sao lưu && Cài đặt",
         )
         for idx, label in enumerate(nav_labels):
@@ -130,6 +130,8 @@ class MainWindow(QMainWindow):
 
         # Wire cross-screen signals
         self.pos_screen.invoice_saved.connect(self._on_invoice_saved)
+        self.inventory_screen.receipt_saved.connect(self._on_receipt_saved)
+        self.report_screen.supplier_data_changed.connect(self.inventory_screen.refresh)
         self.settings_screen.license_changed.connect(self.apply_license_status)
         self.settings_screen.store_settings_changed.connect(
             lambda _dto: self.refresh_store_branding()
@@ -218,6 +220,10 @@ class MainWindow(QMainWindow):
     def _on_invoice_saved(self, invoice_code: str) -> None:
         self.history_screen.refresh()
         self.statusBar().showMessage(f"Đã lưu hóa đơn {invoice_code}", 8000)
+
+    def _on_receipt_saved(self, receipt_code: str) -> None:
+        self.report_screen.refresh()
+        self.statusBar().showMessage(f"Đã lưu phiếu nhập kho {receipt_code}", 8000)
 
     def _check_backup_reminder(self) -> None:
         latest = self._services.backup.latest_backup_time(self._services.config.backup_dir)

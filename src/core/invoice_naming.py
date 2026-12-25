@@ -44,6 +44,16 @@ def format_invoice_code(
     return f"{base}-R{revision_no}" if revision_no > 0 else base
 
 
+def format_purchase_receipt_code(receipt_date: date | datetime, daily_seq: int) -> str:
+    """Format canonical purchase receipt code ``PN-YYYYMMDD-XXXX``."""
+    if daily_seq <= 0 or daily_seq > 9999:
+        raise AppError(
+            ErrorCode.ERR_INVALID_INPUT,
+            "Số thứ tự phiếu nhập kho trong ngày phải nằm trong khoảng 1..9999.",
+        )
+    return f"PN-{receipt_date.strftime('%Y%m%d')}-{daily_seq:04d}"
+
+
 def parse_invoice_code(code: str) -> ParsedInvoiceCode | None:
     """Parse an invoice code into base code, date, daily sequence, and revision number."""
     match = _INVOICE_CODE_RE.match(code.strip())

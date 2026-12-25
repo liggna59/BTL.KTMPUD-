@@ -19,8 +19,12 @@ from src.core.models import (
     PaymentStatus,
     ProductDTO,
     ProductUnitDTO,
+    PurchaseReceiptItemRecordDTO,
+    PurchaseReceiptRecordDTO,
     RecordStatus,
     StockMovementDTO,
+    SupplierDTO,
+    SupplierPaymentDTO,
 )
 from src.core.pricing import ensure_decimal
 from src.core.text_normalizer import normalize_vi_search, tokenize_vi_search
@@ -32,7 +36,10 @@ from src.repositories.interfaces import (
     IDebtPaymentRepository,
     IInvoiceRepository,
     IProductRepository,
+    IPurchaseReceiptRepository,
     IStockMovementRepository,
+    ISupplierPaymentRepository,
+    ISupplierRepository,
     IUnitOfWork,
 )
 
@@ -900,6 +907,305 @@ class SqliteAppSettingRepository(IAppSettingRepository):
         return {str(r["setting_key"]): str(r["setting_value"]) for r in rows}
 
 
+class SqliteSupplierRepository(ISupplierRepository):
+    """SQLite implementation of ISupplierRepository."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    @staticmethod
+    def _row_to_dto(r: sqlite3.Row) -> SupplierDTO:
+        return SupplierDTO(
+            supplier_id=int(r["supplier_id"]),
+            name=str(r["name"]),
+            search_name=str(r["search_name"]),
+            phone=r["phone"],
+            address=r["address"],
+            tax_code=r["tax_code"],
+            total_payable=_text_to_dec(r["total_payable"]),
+            note=r["note"],
+        )
+
+    def get_by_id(self, supplier_id: int) -> SupplierDTO | None:
+        row = self._conn.execute(
+            "SELECT supplier_id, name, search_name, phone, address, tax_code, "
+            "total_payable, note FROM suppliers WHERE supplier_id = ?",
+            (supplier_id,),
+        ).fetchone()
+        return self._row_to_dto(row) if row is not None else None
+
+    def search(self, query: str = "", limit: int = 100) -> list[SupplierDTO]:
+        tokens = tokenize_vi_search(query)
+        clauses: list[str] = []
+        params: list[object] = []
+        for tok in tokens:
+            clauses.append("(search_name LIKE ? OR IFNULL(phone, '') LIKE ?)")
+            like_val = f"%{tok}%"
+            params.extend([like_val, like_val])
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self._conn.execute(
+            f"SELECT supplier_id, name, search_name, phone, address, tax_code, "
+            f"total_payable, note FROM suppliers {where_sql} ORDER BY name ASC LIMIT ?",
+            (*params, limit),
+        ).fetchall()
+        return [self._row_to_dto(r) for r in rows]
+
+    def upsert(self, supplier: SupplierDTO) -> SupplierDTO:
+        search_name = normalize_vi_search(supplier.name)[:150]
+        if supplier.supplier_id is None:
+            cur = self._conn.execute(
+                "INSERT INTO suppliers "
+                "(name, search_name, phone, address, tax_code, total_payable, note) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    supplier.name,
+                    search_name,
+                    supplier.phone,
+                    supplier.address,
+                    supplier.tax_code,
+                    _dec_to_text(supplier.total_payable),
+                    supplier.note,
+                ),
+            )
+            return supplier.model_copy(
+                update={"supplier_id": int(cur.lastrowid), "search_name": search_name}
+            )
+        self._conn.execute(
+            "UPDATE suppliers SET name = ?, search_name = ?, phone = ?, address = ?, "
+            "tax_code = ?, note = ? WHERE supplier_id = ?",
+            (
+                supplier.name,
+                search_name,
+                supplier.phone,
+                supplier.address,
+                supplier.tax_code,
+                supplier.note,
+                supplier.supplier_id,
+            ),
+        )
+        return supplier.model_copy(update={"search_name": search_name})
+
+    def update_payable(self, supplier_id: int, new_total_payable: Decimal) -> None:
+        if new_total_payable < Decimal("0"):
+            raise AppError(ErrorCode.ERR_INVALID_INPUT, "Công nợ phải trả NCC không được âm.")
+        self._conn.execute(
+            "UPDATE suppliers SET total_payable = ? WHERE supplier_id = ?",
+            (_dec_to_text(new_total_payable), supplier_id),
+        )
+
+
+class SqlitePurchaseReceiptRepository(IPurchaseReceiptRepository):
+    """SQLite implementation of IPurchaseReceiptRepository."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def _load_items(self, receipt_id: int) -> tuple[PurchaseReceiptItemRecordDTO, ...]:
+        rows = self._conn.execute(
+            "SELECT receipt_item_id, receipt_id, product_id, product_name_snapshot, "
+            "unit_name_snapshot, conversion_rate, quantity, import_unit_cost, line_total "
+            "FROM purchase_receipt_items WHERE receipt_id = ? ORDER BY receipt_item_id ASC",
+            (receipt_id,),
+        ).fetchall()
+        return tuple(
+            PurchaseReceiptItemRecordDTO(
+                receipt_item_id=int(r["receipt_item_id"]),
+                receipt_id=int(r["receipt_id"]),
+                product_id=int(r["product_id"]),
+                product_name_snapshot=str(r["product_name_snapshot"]),
+                unit_name_snapshot=str(r["unit_name_snapshot"]),
+                conversion_rate=_text_to_dec(r["conversion_rate"]),
+                quantity=_text_to_dec(r["quantity"]),
+                import_unit_cost=_text_to_dec(r["import_unit_cost"]),
+                line_total=_text_to_dec(r["line_total"]),
+            )
+            for r in rows
+        )
+
+    def _row_to_dto(
+        self, r: sqlite3.Row, *, with_items: bool = False
+    ) -> PurchaseReceiptRecordDTO:
+        rid = int(r["receipt_id"])
+        return PurchaseReceiptRecordDTO(
+            receipt_id=rid,
+            receipt_code=str(r["receipt_code"]),
+            supplier_id=int(r["supplier_id"]),
+            created_at=_parse_dt(r["created_at"]),
+            total_amount=_text_to_dec(r["total_amount"]),
+            paid_amount=_text_to_dec(r["paid_amount"]),
+            payment_status=r["payment_status"],
+            record_status=r["record_status"],
+            note=r["note"],
+            items=self._load_items(rid) if with_items else (),
+        )
+
+    def get_by_id(self, receipt_id: int) -> PurchaseReceiptRecordDTO | None:
+        row = self._conn.execute(
+            "SELECT receipt_id, receipt_code, supplier_id, created_at, total_amount, "
+            "paid_amount, payment_status, record_status, note "
+            "FROM purchase_receipts WHERE receipt_id = ?",
+            (receipt_id,),
+        ).fetchone()
+        return self._row_to_dto(row, with_items=True) if row is not None else None
+
+    def count_for_date_prefix(self, date_yyyymmdd: str) -> int:
+        row = self._conn.execute(
+            "SELECT COUNT(*) AS cnt FROM purchase_receipts WHERE receipt_code LIKE ?",
+            (f"PN-{date_yyyymmdd}-%",),
+        ).fetchone()
+        return int(row["cnt"]) if row is not None else 0
+
+    def create_with_items(
+        self,
+        receipt: PurchaseReceiptRecordDTO,
+        items: list[PurchaseReceiptItemRecordDTO],
+    ) -> PurchaseReceiptRecordDTO:
+        created_str = _format_dt(receipt.created_at) or datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+        cur = self._conn.execute(
+            "INSERT INTO purchase_receipts "
+            "(receipt_code, supplier_id, created_at, total_amount, paid_amount, "
+            "payment_status, record_status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                receipt.receipt_code,
+                receipt.supplier_id,
+                created_str,
+                _dec_to_text(receipt.total_amount),
+                _dec_to_text(receipt.paid_amount),
+                receipt.payment_status,
+                receipt.record_status,
+                receipt.note,
+            ),
+        )
+        rid = int(cur.lastrowid)
+        saved_items: list[PurchaseReceiptItemRecordDTO] = []
+        for it in items:
+            icur = self._conn.execute(
+                "INSERT INTO purchase_receipt_items "
+                "(receipt_id, product_id, product_name_snapshot, unit_name_snapshot, "
+                "conversion_rate, quantity, import_unit_cost, line_total) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    rid,
+                    it.product_id,
+                    it.product_name_snapshot,
+                    it.unit_name_snapshot,
+                    _dec_to_text(it.conversion_rate),
+                    _dec_to_text(it.quantity),
+                    _dec_to_text(it.import_unit_cost),
+                    _dec_to_text(it.line_total),
+                ),
+            )
+            saved_items.append(
+                it.model_copy(update={"receipt_item_id": int(icur.lastrowid), "receipt_id": rid})
+            )
+        return receipt.model_copy(
+            update={
+                "receipt_id": rid,
+                "created_at": _parse_dt(created_str),
+                "items": tuple(saved_items),
+            }
+        )
+
+    def update_payment(
+        self,
+        receipt_id: int,
+        paid_amount: Decimal,
+        payment_status: PaymentStatus,
+    ) -> None:
+        self._conn.execute(
+            "UPDATE purchase_receipts SET paid_amount = ?, payment_status = ? "
+            "WHERE receipt_id = ?",
+            (_dec_to_text(paid_amount), payment_status, receipt_id),
+        )
+
+    def update_record_status(
+        self,
+        receipt_id: int,
+        record_status: str,
+    ) -> None:
+        self._conn.execute(
+            "UPDATE purchase_receipts SET record_status = ? WHERE receipt_id = ?",
+            (record_status, receipt_id),
+        )
+
+    def list_recent(
+        self,
+        supplier_id: int | None = None,
+        limit: int = 100,
+    ) -> list[PurchaseReceiptRecordDTO]:
+        if supplier_id is not None:
+            rows = self._conn.execute(
+                "SELECT receipt_id, receipt_code, supplier_id, created_at, total_amount, "
+                "paid_amount, payment_status, record_status, note "
+                "FROM purchase_receipts WHERE supplier_id = ? "
+                "ORDER BY created_at DESC, receipt_id DESC LIMIT ?",
+                (supplier_id, limit),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT receipt_id, receipt_code, supplier_id, created_at, total_amount, "
+                "paid_amount, payment_status, record_status, note "
+                "FROM purchase_receipts ORDER BY created_at DESC, receipt_id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [self._row_to_dto(r, with_items=True) for r in rows]
+
+    def list_unpaid_by_supplier_fifo(
+        self,
+        supplier_id: int,
+    ) -> list[PurchaseReceiptRecordDTO]:
+        rows = self._conn.execute(
+            "SELECT receipt_id, receipt_code, supplier_id, created_at, total_amount, "
+            "paid_amount, payment_status, record_status, note "
+            "FROM purchase_receipts "
+            "WHERE supplier_id = ? AND record_status = 'ACTIVE' "
+            "AND payment_status IN ('UNPAID', 'PARTIAL') "
+            "ORDER BY created_at ASC, receipt_id ASC",
+            (supplier_id,),
+        ).fetchall()
+        return [self._row_to_dto(r, with_items=False) for r in rows]
+
+
+class SqliteSupplierPaymentRepository(ISupplierPaymentRepository):
+    """SQLite implementation of ISupplierPaymentRepository."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def add(self, payment: SupplierPaymentDTO) -> SupplierPaymentDTO:
+        paid_str = _format_dt(payment.paid_at) or datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+        cur = self._conn.execute(
+            "INSERT INTO supplier_payments (supplier_id, amount, paid_at, note) "
+            "VALUES (?, ?, ?, ?)",
+            (payment.supplier_id, _dec_to_text(payment.amount), paid_str, payment.note),
+        )
+        return payment.model_copy(
+            update={"supplier_payment_id": int(cur.lastrowid), "paid_at": _parse_dt(paid_str)}
+        )
+
+    def list_by_supplier(
+        self,
+        supplier_id: int,
+        limit: int = 100,
+    ) -> list[SupplierPaymentDTO]:
+        rows = self._conn.execute(
+            "SELECT supplier_payment_id, supplier_id, amount, paid_at, note "
+            "FROM supplier_payments WHERE supplier_id = ? "
+            "ORDER BY paid_at DESC, supplier_payment_id DESC LIMIT ?",
+            (supplier_id, limit),
+        ).fetchall()
+        return [
+            SupplierPaymentDTO(
+                supplier_payment_id=int(r["supplier_payment_id"]),
+                supplier_id=int(r["supplier_id"]),
+                amount=_text_to_dec(r["amount"]),
+                paid_at=_parse_dt(r["paid_at"]),
+                note=r["note"],
+            )
+            for r in rows
+        ]
+
+
 class SqliteAuditLogRepository(IAuditLogRepository):
     """SQLite implementation of IAuditLogRepository."""
 
@@ -958,6 +1264,9 @@ class SqliteUnitOfWork(IUnitOfWork):
         self.invoices = SqliteInvoiceRepository(self._conn)
         self.stock_movements = SqliteStockMovementRepository(self._conn)
         self.debt_payments = SqliteDebtPaymentRepository(self._conn)
+        self.suppliers = SqliteSupplierRepository(self._conn)
+        self.purchase_receipts = SqlitePurchaseReceiptRepository(self._conn)
+        self.supplier_payments = SqliteSupplierPaymentRepository(self._conn)
         self.app_settings = SqliteAppSettingRepository(self._conn)
         self.audit_logs = SqliteAuditLogRepository(self._conn)
         return self

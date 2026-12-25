@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
 import openpyxl
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.core.errors import AppError, ErrorCode
 from src.core.models import (
+    AuditLogDTO,
     CategoryDTO,
     ProductDTO,
     ProductUnitDTO,
@@ -38,6 +42,18 @@ class StockImportResultDTO(BaseModel):
     added_base_qty: StrictDecimal
     base_unit_cost: StrictDecimal
     new_average_cost: StrictDecimal
+    movement_id: int
+
+
+class StockAdjustResultDTO(BaseModel):
+    """Result DTO after an inventory count / stock adjustment transaction."""
+
+    model_config = ConfigDict(frozen=True)
+
+    product: ProductDTO
+    previous_qty: StrictDecimal
+    actual_qty: StrictDecimal
+    qty_delta: StrictDecimal
     movement_id: int
 
 
@@ -366,9 +382,7 @@ class ProductService:
         updated_count = 0
 
         with self._uow_factory() as uow:
-            existing_cats = {
-                c.name.strip().lower(): c for c in uow.categories.list_all()
-            }
+            existing_cats = {c.name.strip().lower(): c for c in uow.categories.list_all()}
 
             for row in rows:
                 cat_key = row.category_name.strip().lower()
@@ -458,8 +472,7 @@ class ProductService:
                         unit_cost=base_unit_cost,
                         ref_code=ref_code,
                         note=(
-                            f"Excel import dòng {row.row_number}: "
-                            f"{row.import_qty} {row.unit_name}"
+                            f"Excel import dòng {row.row_number}: {row.import_qty} {row.unit_name}"
                         ),
                     )
                 )
@@ -469,6 +482,200 @@ class ProductService:
             created_products=created_count,
             updated_products=updated_count,
         )
+
+    def reconcile_stock_count(
+        self,
+        product_id: int,
+        actual_stock_qty: Decimal,
+        reason: str,
+        *,
+        ref_code: str | None = None,
+    ) -> StockAdjustResultDTO:
+        """Audit / adjust product stock to an observed physical count in one ACID tx."""
+        actual_dec = round_qty(ensure_decimal(actual_stock_qty))
+        clean_reason = reason.strip()
+        if not clean_reason:
+            raise AppError(
+                ErrorCode.ERR_INVALID_INPUT,
+                "Vui lòng nhập lý do kiểm kê / điều chỉnh tồn kho.",
+            )
+        code = (ref_code or "").strip() or f"KK-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+
+        with self._uow_factory() as uow:
+            product = uow.products.get_by_id(product_id)
+            if product is None:
+                raise AppError(
+                    ErrorCode.ERR_INVALID_INPUT,
+                    f"Không tìm thấy vật tư ID={product_id}.",
+                )
+            prev_qty = product.stock_qty
+            delta = round_qty(actual_dec - prev_qty)
+            if delta == Decimal("0"):
+                raise AppError(
+                    ErrorCode.ERR_INVALID_INPUT,
+                    "Số lượng tồn thực tế trùng với tồn trên hệ thống (chênh lệch = 0).",
+                )
+
+            new_status = product.status
+            if product.status == "OUT_OF_STOCK" and actual_dec > Decimal("0"):
+                new_status = "ACTIVE"
+            elif product.status == "ACTIVE" and actual_dec <= Decimal("0"):
+                new_status = "OUT_OF_STOCK"
+
+            if new_status != product.status:
+                uow.products.upsert(
+                    product.model_copy(update={"stock_qty": actual_dec, "status": new_status})
+                )
+            else:
+                uow.products.adjust_stock_and_cost(
+                    product_id=product_id,
+                    new_stock_qty=actual_dec,
+                    new_current_cost=None,
+                )
+
+            movement = uow.stock_movements.add(
+                StockMovementDTO(
+                    product_id=product_id,
+                    movement_type="ADJUST",
+                    qty_delta=delta,
+                    unit_cost=product.current_cost,
+                    ref_code=code,
+                    note=f"Kiểm kê: {clean_reason} ({prev_qty} -> {actual_dec})",
+                )
+            )
+            uow.audit_logs.add(
+                AuditLogDTO(
+                    action_type="STOCK_ADJUST",
+                    ref_code=code,
+                    detail_json=json.dumps(
+                        {
+                            "product_id": product_id,
+                            "previous_qty": str(prev_qty),
+                            "actual_qty": str(actual_dec),
+                            "delta": str(delta),
+                            "reason": clean_reason,
+                        },
+                        ensure_ascii=False,
+                    ),
+                )
+            )
+            updated = uow.products.get_by_id(product_id)
+            assert updated is not None
+            assert movement.movement_id is not None
+
+        self._logger.info("Adjusted stock for product_id=%s ref=%s", product_id, code)
+        return StockAdjustResultDTO(
+            product=updated,
+            previous_qty=prev_qty,
+            actual_qty=actual_dec,
+            qty_delta=delta,
+            movement_id=movement.movement_id,
+        )
+
+    def list_stock_movements(
+        self,
+        product_id: int,
+        limit: int = 100,
+    ) -> list[StockMovementDTO]:
+        """Return stock card ledger movements for a product (newest first)."""
+        with self._uow_factory() as uow:
+            return uow.stock_movements.list_by_product(product_id, limit=limit)
+
+    def export_inventory_excel(
+        self,
+        output_path: Path,
+        *,
+        include_cost: bool = True,
+    ) -> tuple[Path, str | None]:
+        """Export current warehouse inventory & stock valuation to a dynamic Excel report."""
+        with self._uow_factory() as uow:
+            products = uow.products.search("", limit=5000, active_only=False)
+            cats = {c.category_id: c.name for c in uow.categories.list_all()}
+            settings = uow.app_settings.get_all()
+
+        store_name = settings.get("store_name", "Cửa hàng Vật tư Điện nước")
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        assert ws is not None
+        ws.title = "BaoCao_TonKho"
+
+        ws.merge_cells("A1:I1" if include_cost else "A1:G1")
+        ws["A1"] = f"BÁO CÁO TỒN KHO VẬT TƯ — {store_name.upper()}"
+        ws["A1"].font = Font(name="Arial", size=14, bold=True, color="00338D")
+        ws["A1"].alignment = Alignment(horizontal="center")
+
+        ws.merge_cells("A2:I2" if include_cost else "A2:G2")
+        ws["A2"] = f"Ngày lập: {datetime.now().strftime('%d/%m/%Y %H:%M')}"
+        ws["A2"].alignment = Alignment(horizontal="center")
+
+        headers = ["STT", "Tên vật tư", "Nhóm hàng", "ĐVT", "Tồn kho", "Tồn tối thiểu", "Giá bán"]
+        if include_cost:
+            headers.extend(["Giá vốn BQ", "Giá trị tồn kho"])
+
+        hdr_fill = PatternFill("solid", fgColor="00338D")
+        hdr_font = Font(name="Arial", size=10, bold=True, color="FFFFFF")
+        thin = Side(style="thin", color="CBD5E1")
+        border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+        for ci, label in enumerate(headers, start=1):
+            cell = ws.cell(row=4, column=ci, value=label)
+            cell.fill = hdr_fill
+            cell.font = hdr_font
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = border
+
+        start_row = 5
+        for idx, p in enumerate(products, start=1):
+            r = start_row + idx - 1
+            ws.cell(row=r, column=1, value=idx)
+            ws.cell(row=r, column=2, value=p.name)
+            ws.cell(row=r, column=3, value=cats.get(p.category_id, ""))
+            ws.cell(row=r, column=4, value=p.base_unit)
+            ws.cell(row=r, column=5, value=float(p.stock_qty))
+            ws.cell(row=r, column=6, value=float(p.min_stock_alert))
+            ws.cell(row=r, column=7, value=float(p.selling_price))
+            ws.cell(row=r, column=7).number_format = "#,##0"
+            if include_cost:
+                ws.cell(row=r, column=8, value=float(p.current_cost))
+                ws.cell(row=r, column=8).number_format = "#,##0"
+                ws.cell(row=r, column=9, value=f"=ROUND(E{r}*H{r},0)")
+                ws.cell(row=r, column=9).number_format = "#,##0"
+            for ci in range(1, len(headers) + 1):
+                ws.cell(row=r, column=ci).border = border
+
+        end_row = start_row + len(products) - 1
+        sum_row = end_row + 1
+        ws.cell(row=sum_row, column=2, value="TỔNG CỘNG").font = Font(bold=True)
+        ws.cell(row=sum_row, column=5, value=f"=SUM(E{start_row}:E{end_row})" if products else 0)
+        ws.cell(row=sum_row, column=5).font = Font(bold=True)
+        if include_cost:
+            val_cell = ws.cell(
+                row=sum_row,
+                column=9,
+                value=f"=SUM(I{start_row}:I{end_row})" if products else 0,
+            )
+            val_cell.font = Font(bold=True, color="B91C1C")
+            val_cell.number_format = "#,##0"
+
+        widths = {1: 6, 2: 36, 3: 24, 4: 10, 5: 12, 6: 14, 7: 15, 8: 15, 9: 18}
+        for ci, w in widths.items():
+            if ci <= len(headers):
+                ws.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        warning: str | None = None
+        target = output_path
+        try:
+            wb.save(str(target))
+        except PermissionError:
+            stamp = datetime.now().strftime("%H%M%S")
+            target = output_path.with_name(f"{output_path.stem}_{stamp}{output_path.suffix}")
+            wb.save(str(target))
+            warning = f"Tệp đích đang mở; đã tự lưu sang bản dự phòng {target.name}."
+        return target, warning
 
     @staticmethod
     def _resolve_conversion_rate(

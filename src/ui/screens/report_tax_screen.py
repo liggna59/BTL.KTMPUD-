@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import Literal
 
-from PySide6.QtCore import QDate, Qt
+from PySide6.QtCore import QDate, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -26,11 +27,14 @@ from src.core.errors import AppError
 from src.core.models import CustomerDTO
 from src.ui.app_context import AppServices
 from src.ui.components import messages
+from src.ui.components.purchase_panels import SupplierPayablePanel
 from src.ui.formatting import PAYMENT_VI, fmt_vnd, parse_money
 
 
 class ReportTaxScreen(QWidget):
-    """F3 screen for profit summary, tax Excel/XML export, and FIFO debt installments."""
+    """F3 screen for profit summary, tax exports, and two-way FIFO debt (Customer + Supplier)."""
+
+    supplier_data_changed = Signal()
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -47,7 +51,7 @@ class ReportTaxScreen(QWidget):
         root.setContentsMargins(12, 12, 12, 12)
         root.setSpacing(10)
 
-        title = QLabel("THUẾ, LỢI NHUẬN & CÔNG NỢ FIFO (F3)")
+        title = QLabel("THỐNG KÊ DOANH THU, THUẾ & CÔNG NỢ FIFO (F3)")
         title.setObjectName("screenTitle")
         root.addWidget(title)
 
@@ -140,9 +144,14 @@ class ReportTaxScreen(QWidget):
         rpt_layout.addWidget(self.daily_table)
         root.addWidget(rpt_box, stretch=1)
 
-        # Debt FIFO section
-        debt_box = QGroupBox("Quản lý Công nợ Khách hàng / Thợ thầu (Gạch nợ FIFO)")
-        debt_layout = QVBoxLayout(debt_box)
+        # Two-way Debt FIFO Tabs (Customer Receivable + Supplier Payable)
+        self.debt_tabs = QTabWidget()
+        self.debt_tabs.setObjectName("debtTabs")
+
+        cust_debt_tab = QWidget()
+        debt_layout = QVBoxLayout(cust_debt_tab)
+        debt_layout.setContentsMargins(6, 6, 6, 6)
+        debt_layout.setSpacing(6)
 
         debt_tables = QHBoxLayout()
         self.debt_customer_table = QTableWidget(0, 4)
@@ -204,17 +213,24 @@ class ReportTaxScreen(QWidget):
         pay_row.addWidget(self.btn_debt_xlsx)
         debt_layout.addLayout(pay_row)
 
-        root.addWidget(debt_box, stretch=1)
+        self.supplier_payable_panel = SupplierPayablePanel(self._services, parent=self)
+        self.supplier_payable_panel.payable_changed.connect(self.supplier_data_changed.emit)
+
+        self.debt_tabs.addTab(cust_debt_tab, "Công nợ Khách hàng / Thợ thầu (FIFO)")
+        self.debt_tabs.addTab(self.supplier_payable_panel, "Công nợ Nhà cung cấp (FIFO)")
+        root.addWidget(self.debt_tabs, stretch=1)
 
     def set_read_only(self, flag: bool) -> None:
-        """Disable FIFO debt payment mutation when Read-Only mode is active."""
+        """Disable FIFO debt payment mutations when Read-Only mode is active."""
         self._read_only = flag
         self.btn_pay_fifo.setEnabled(not flag)
+        self.supplier_payable_panel.set_read_only(flag)
 
     def refresh(self) -> None:
-        """Reload both financial report and customer debt tables."""
+        """Reload financial report, customer debt, and supplier payable tables."""
         self.load_report()
         self.load_debt_customers()
+        self.supplier_payable_panel.refresh()
 
     def _date_window(self) -> tuple[datetime, datetime]:
         qd_from = self.date_from_edit.date()

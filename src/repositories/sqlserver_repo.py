@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 from types import TracebackType
 from typing import Any
 
@@ -19,8 +21,12 @@ from src.core.models import (
     PaymentStatus,
     ProductDTO,
     ProductUnitDTO,
+    PurchaseReceiptItemRecordDTO,
+    PurchaseReceiptRecordDTO,
     RecordStatus,
     StockMovementDTO,
+    SupplierDTO,
+    SupplierPaymentDTO,
 )
 from src.core.pricing import ensure_decimal
 from src.core.text_normalizer import normalize_vi_search, tokenize_vi_search
@@ -32,7 +38,10 @@ from src.repositories.interfaces import (
     IDebtPaymentRepository,
     IInvoiceRepository,
     IProductRepository,
+    IPurchaseReceiptRepository,
     IStockMovementRepository,
+    ISupplierPaymentRepository,
+    ISupplierRepository,
     IUnitOfWork,
 )
 
@@ -903,6 +912,315 @@ class SqlServerAppSettingRepository(IAppSettingRepository):
         return {str(r["setting_key"]): str(r["setting_value"]) for r in _fetchall_dicts(cur)}
 
 
+class SqlServerSupplierRepository(ISupplierRepository):
+    """T-SQL implementation of ISupplierRepository."""
+
+    def __init__(self, conn: Any) -> None:
+        self._conn = conn
+
+    @staticmethod
+    def _row_to_dto(r: dict[str, Any]) -> SupplierDTO:
+        return SupplierDTO(
+            supplier_id=int(r["supplier_id"]),
+            name=str(r["name"]),
+            search_name=str(r["search_name"]),
+            phone=r["phone"],
+            address=r["address"],
+            tax_code=r["tax_code"],
+            total_payable=_to_dec(r["total_payable"]),
+            note=r["note"],
+        )
+
+    def get_by_id(self, supplier_id: int) -> SupplierDTO | None:
+        cur = self._conn.cursor()
+        cur.execute(
+            "SELECT supplier_id, name, search_name, phone, address, tax_code, "
+            "total_payable, note FROM dbo.suppliers WHERE supplier_id = ?",
+            (supplier_id,),
+        )
+        row = _fetchone_dict(cur)
+        return self._row_to_dto(row) if row is not None else None
+
+    def search(self, query: str = "", limit: int = 100) -> list[SupplierDTO]:
+        tokens = tokenize_vi_search(query)
+        clauses: list[str] = []
+        params: list[object] = []
+        for tok in tokens:
+            clauses.append("(search_name LIKE ? OR ISNULL(phone, '') LIKE ?)")
+            like_val = f"%{tok}%"
+            params.extend([like_val, like_val])
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        cur = self._conn.cursor()
+        cur.execute(
+            f"SELECT TOP (?) supplier_id, name, search_name, phone, address, tax_code, "
+            f"total_payable, note FROM dbo.suppliers {where_sql} ORDER BY name ASC",
+            (limit, *params),
+        )
+        return [self._row_to_dto(r) for r in _fetchall_dicts(cur)]
+
+    def upsert(self, supplier: SupplierDTO) -> SupplierDTO:
+        cur = self._conn.cursor()
+        search_name = normalize_vi_search(supplier.name)[:150]
+        if supplier.supplier_id is None:
+            cur.execute(
+                "INSERT INTO dbo.suppliers "
+                "(name, search_name, phone, address, tax_code, total_payable, note) "
+                "OUTPUT INSERTED.supplier_id VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    supplier.name,
+                    search_name,
+                    supplier.phone,
+                    supplier.address,
+                    supplier.tax_code,
+                    supplier.total_payable,
+                    supplier.note,
+                ),
+            )
+            sid = _fetch_scalar_int(cur)
+            return supplier.model_copy(update={"supplier_id": sid, "search_name": search_name})
+        cur.execute(
+            "UPDATE dbo.suppliers SET name = ?, search_name = ?, phone = ?, address = ?, "
+            "tax_code = ?, note = ? WHERE supplier_id = ?",
+            (
+                supplier.name,
+                search_name,
+                supplier.phone,
+                supplier.address,
+                supplier.tax_code,
+                supplier.note,
+                supplier.supplier_id,
+            ),
+        )
+        return supplier.model_copy(update={"search_name": search_name})
+
+    def update_payable(self, supplier_id: int, new_total_payable: Decimal) -> None:
+        if new_total_payable < Decimal("0"):
+            raise AppError(ErrorCode.ERR_INVALID_INPUT, "Công nợ phải trả NCC không được âm.")
+        cur = self._conn.cursor()
+        cur.execute(
+            "UPDATE dbo.suppliers SET total_payable = ? WHERE supplier_id = ?",
+            (new_total_payable, supplier_id),
+        )
+
+
+class SqlServerPurchaseReceiptRepository(IPurchaseReceiptRepository):
+    """T-SQL implementation of IPurchaseReceiptRepository."""
+
+    def __init__(self, conn: Any) -> None:
+        self._conn = conn
+
+    def _load_items(self, receipt_id: int) -> tuple[PurchaseReceiptItemRecordDTO, ...]:
+        cur = self._conn.cursor()
+        cur.execute(
+            "SELECT receipt_item_id, receipt_id, product_id, product_name_snapshot, "
+            "unit_name_snapshot, conversion_rate, quantity, import_unit_cost, line_total "
+            "FROM dbo.purchase_receipt_items WHERE receipt_id = ? ORDER BY receipt_item_id ASC",
+            (receipt_id,),
+        )
+        return tuple(
+            PurchaseReceiptItemRecordDTO(
+                receipt_item_id=int(r["receipt_item_id"]),
+                receipt_id=int(r["receipt_id"]),
+                product_id=int(r["product_id"]),
+                product_name_snapshot=str(r["product_name_snapshot"]),
+                unit_name_snapshot=str(r["unit_name_snapshot"]),
+                conversion_rate=_to_dec(r["conversion_rate"]),
+                quantity=_to_dec(r["quantity"]),
+                import_unit_cost=_to_dec(r["import_unit_cost"]),
+                line_total=_to_dec(r["line_total"]),
+            )
+            for r in _fetchall_dicts(cur)
+        )
+
+    def _row_to_dto(
+        self, r: dict[str, Any], *, with_items: bool = False
+    ) -> PurchaseReceiptRecordDTO:
+        rid = int(r["receipt_id"])
+        return PurchaseReceiptRecordDTO(
+            receipt_id=rid,
+            receipt_code=str(r["receipt_code"]),
+            supplier_id=int(r["supplier_id"]),
+            created_at=r["created_at"],
+            total_amount=_to_dec(r["total_amount"]),
+            paid_amount=_to_dec(r["paid_amount"]),
+            payment_status=r["payment_status"],
+            record_status=r["record_status"],
+            note=r["note"],
+            items=self._load_items(rid) if with_items else (),
+        )
+
+    def get_by_id(self, receipt_id: int) -> PurchaseReceiptRecordDTO | None:
+        cur = self._conn.cursor()
+        cur.execute(
+            "SELECT receipt_id, receipt_code, supplier_id, created_at, total_amount, "
+            "paid_amount, payment_status, record_status, note "
+            "FROM dbo.purchase_receipts WHERE receipt_id = ?",
+            (receipt_id,),
+        )
+        row = _fetchone_dict(cur)
+        return self._row_to_dto(row, with_items=True) if row is not None else None
+
+    def count_for_date_prefix(self, date_yyyymmdd: str) -> int:
+        cur = self._conn.cursor()
+        cur.execute(
+            "SELECT COUNT(*) FROM dbo.purchase_receipts WHERE receipt_code LIKE ?",
+            (f"PN-{date_yyyymmdd}-%",),
+        )
+        return _fetch_scalar_int(cur)
+
+    def create_with_items(
+        self,
+        receipt: PurchaseReceiptRecordDTO,
+        items: list[PurchaseReceiptItemRecordDTO],
+    ) -> PurchaseReceiptRecordDTO:
+        cur = self._conn.cursor()
+        created_at = receipt.created_at or datetime.now()
+        cur.execute(
+            "INSERT INTO dbo.purchase_receipts "
+            "(receipt_code, supplier_id, created_at, total_amount, paid_amount, "
+            "payment_status, record_status, note) "
+            "OUTPUT INSERTED.receipt_id VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                receipt.receipt_code,
+                receipt.supplier_id,
+                created_at,
+                receipt.total_amount,
+                receipt.paid_amount,
+                receipt.payment_status,
+                receipt.record_status,
+                receipt.note,
+            ),
+        )
+        rid = _fetch_scalar_int(cur)
+        saved_items: list[PurchaseReceiptItemRecordDTO] = []
+        for it in items:
+            cur.execute(
+                "INSERT INTO dbo.purchase_receipt_items "
+                "(receipt_id, product_id, product_name_snapshot, unit_name_snapshot, "
+                "conversion_rate, quantity, import_unit_cost, line_total) "
+                "OUTPUT INSERTED.receipt_item_id VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    rid,
+                    it.product_id,
+                    it.product_name_snapshot,
+                    it.unit_name_snapshot,
+                    it.conversion_rate,
+                    it.quantity,
+                    it.import_unit_cost,
+                    it.line_total,
+                ),
+            )
+            iid = _fetch_scalar_int(cur)
+            saved_items.append(it.model_copy(update={"receipt_item_id": iid, "receipt_id": rid}))
+        return receipt.model_copy(
+            update={"receipt_id": rid, "created_at": created_at, "items": tuple(saved_items)}
+        )
+
+    def update_payment(
+        self,
+        receipt_id: int,
+        paid_amount: Decimal,
+        payment_status: PaymentStatus,
+    ) -> None:
+        cur = self._conn.cursor()
+        cur.execute(
+            "UPDATE dbo.purchase_receipts SET paid_amount = ?, payment_status = ? "
+            "WHERE receipt_id = ?",
+            (paid_amount, payment_status, receipt_id),
+        )
+
+    def update_record_status(
+        self,
+        receipt_id: int,
+        record_status: str,
+    ) -> None:
+        cur = self._conn.cursor()
+        cur.execute(
+            "UPDATE dbo.purchase_receipts SET record_status = ? WHERE receipt_id = ?",
+            (record_status, receipt_id),
+        )
+
+    def list_recent(
+        self,
+        supplier_id: int | None = None,
+        limit: int = 100,
+    ) -> list[PurchaseReceiptRecordDTO]:
+        cur = self._conn.cursor()
+        if supplier_id is not None:
+            cur.execute(
+                "SELECT TOP (?) receipt_id, receipt_code, supplier_id, created_at, total_amount, "
+                "paid_amount, payment_status, record_status, note "
+                "FROM dbo.purchase_receipts WHERE supplier_id = ? "
+                "ORDER BY created_at DESC, receipt_id DESC",
+                (limit, supplier_id),
+            )
+        else:
+            cur.execute(
+                "SELECT TOP (?) receipt_id, receipt_code, supplier_id, created_at, total_amount, "
+                "paid_amount, payment_status, record_status, note "
+                "FROM dbo.purchase_receipts ORDER BY created_at DESC, receipt_id DESC",
+                (limit,),
+            )
+        return [self._row_to_dto(r, with_items=True) for r in _fetchall_dicts(cur)]
+
+    def list_unpaid_by_supplier_fifo(
+        self,
+        supplier_id: int,
+    ) -> list[PurchaseReceiptRecordDTO]:
+        cur = self._conn.cursor()
+        cur.execute(
+            "SELECT receipt_id, receipt_code, supplier_id, created_at, total_amount, "
+            "paid_amount, payment_status, record_status, note "
+            "FROM dbo.purchase_receipts "
+            "WHERE supplier_id = ? AND record_status = 'ACTIVE' "
+            "AND payment_status IN ('UNPAID', 'PARTIAL') "
+            "ORDER BY created_at ASC, receipt_id ASC",
+            (supplier_id,),
+        )
+        return [self._row_to_dto(r, with_items=False) for r in _fetchall_dicts(cur)]
+
+
+class SqlServerSupplierPaymentRepository(ISupplierPaymentRepository):
+    """T-SQL implementation of ISupplierPaymentRepository."""
+
+    def __init__(self, conn: Any) -> None:
+        self._conn = conn
+
+    def add(self, payment: SupplierPaymentDTO) -> SupplierPaymentDTO:
+        cur = self._conn.cursor()
+        paid_at = payment.paid_at or datetime.now()
+        cur.execute(
+            "INSERT INTO dbo.supplier_payments (supplier_id, amount, paid_at, note) "
+            "OUTPUT INSERTED.supplier_payment_id VALUES (?, ?, ?, ?)",
+            (payment.supplier_id, payment.amount, paid_at, payment.note),
+        )
+        pid = _fetch_scalar_int(cur)
+        return payment.model_copy(update={"supplier_payment_id": pid, "paid_at": paid_at})
+
+    def list_by_supplier(
+        self,
+        supplier_id: int,
+        limit: int = 100,
+    ) -> list[SupplierPaymentDTO]:
+        cur = self._conn.cursor()
+        cur.execute(
+            "SELECT TOP (?) supplier_payment_id, supplier_id, amount, paid_at, note "
+            "FROM dbo.supplier_payments WHERE supplier_id = ? "
+            "ORDER BY paid_at DESC, supplier_payment_id DESC",
+            (limit, supplier_id),
+        )
+        return [
+            SupplierPaymentDTO(
+                supplier_payment_id=int(r["supplier_payment_id"]),
+                supplier_id=int(r["supplier_id"]),
+                amount=_to_dec(r["amount"]),
+                paid_at=r["paid_at"],
+                note=r["note"],
+            )
+            for r in _fetchall_dicts(cur)
+        ]
+
+
 class SqlServerAuditLogRepository(IAuditLogRepository):
     """T-SQL implementation of IAuditLogRepository."""
 
@@ -993,6 +1311,9 @@ class SqlServerUnitOfWork(IUnitOfWork):
         self.invoices = SqlServerInvoiceRepository(self._conn)
         self.stock_movements = SqlServerStockMovementRepository(self._conn)
         self.debt_payments = SqlServerDebtPaymentRepository(self._conn)
+        self.suppliers = SqlServerSupplierRepository(self._conn)
+        self.purchase_receipts = SqlServerPurchaseReceiptRepository(self._conn)
+        self.supplier_payments = SqlServerSupplierPaymentRepository(self._conn)
         self.app_settings = SqlServerAppSettingRepository(self._conn)
         self.audit_logs = SqlServerAuditLogRepository(self._conn)
         return self
@@ -1021,3 +1342,294 @@ class SqlServerUnitOfWork(IUnitOfWork):
     def rollback(self) -> None:
         if self._conn is not None:
             self._conn.rollback()
+
+
+def _split_tsql_batches(sql_text: str) -> list[str]:
+    parts = re.split(r"^\s*GO\s*$", sql_text, flags=re.MULTILINE | re.IGNORECASE)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _extract_db_name(conn_str: str) -> str:
+    m = re.search(r"Database\s*=\s*([^;]+)", conn_str, flags=re.IGNORECASE)
+    return m.group(1).strip() if m else "QuanLyBanHangDB"
+
+
+def init_sqlserver_db(
+    conn_str: str,
+    *,
+    apply_seed: bool = True,
+    ddl_path: str | Path = "db/migrations/sqlserver/001_init_schema.sql",
+    dcl_path: str | Path = "db/migrations/sqlserver/002_dcl_roles.sql",
+) -> None:
+    """Ensure SQL Server database, 14-table 3NF schema, DCL roles, and initial seed data exist."""
+    if pyodbc is None:
+        raise RuntimeError("pyodbc is required when DB_PROVIDER=sqlserver.")
+
+    db_name = _extract_db_name(conn_str)
+    master_conn_str = re.sub(
+        r"Database\s*=\s*[^;]+",
+        "Database=master",
+        conn_str,
+        flags=re.IGNORECASE,
+    )
+    if "database=" not in master_conn_str.lower():
+        master_conn_str = master_conn_str.rstrip(";") + ";Database=master;"
+
+    master = pyodbc.connect(master_conn_str, autocommit=True, timeout=10)
+    try:
+        cur = master.cursor()
+        for script_path in (Path(ddl_path), Path(dcl_path)):
+            if not script_path.exists():
+                continue
+            sql_text = script_path.read_text(encoding="utf-8").replace("QuanLyBanHangDB", db_name)
+            for batch in _split_tsql_batches(sql_text):
+                cur.execute(batch)
+                while cur.nextset():
+                    pass
+    finally:
+        master.close()
+
+    if not apply_seed:
+        return
+
+    with SqlServerUnitOfWork(conn_str=conn_str) as uow:
+        existing_cats = {c.name: c for c in uow.categories.list_all()}
+        seed_categories = [
+            ("Dây cáp điện", "Dây điện dân dụng, cáp đồng bọc PVC Cadisun, Trần Phú"),
+            ("Ống nước & Phụ kiện PVC", "Ống nhựa PVC Bình Minh, Tiền Phong, co, tê, nối giảm"),
+            ("Thiết bị đóng cắt & Ổ cắm", "Aptomat MCB, công tắc, ổ cắm Sino, Panasonic"),
+            ("Thiết bị chiếu sáng", "Bóng đèn LED bulb, tuýp LED, đèn pha Rạng Đông"),
+            ("Vật tư phụ & Van vòi", "Băng keo điện, dây rút, van khóa đồng Minh Hòa"),
+            ("Tủ lạnh & Điện lạnh", "Tủ lạnh, điều hòa, tủ đông, bình nóng lạnh"),
+            (
+                "Máy giặt & Gia dụng điện tử",
+                "Máy giặt, máy sấy, tivi, quạt điện, thiết bị điện tử gia dụng",
+            ),
+            (
+                "Bếp từ & Thiết bị nhà bếp",
+                "Bếp từ, bếp hồng ngoại, nồi cơm điện, ấm siêu tốc, hút mùi",
+            ),
+            ("Máy lọc nước & Máy bơm", "Máy lọc nước RO, lõi lọc, máy bơm tăng áp, bơm dân dụng"),
+        ]
+        cat_ids: dict[str, int] = {}
+        for cname, cdesc in seed_categories:
+            if cname in existing_cats and existing_cats[cname].category_id is not None:
+                cat_ids[cname] = int(existing_cats[cname].category_id)
+            else:
+                created = uow.categories.create(CategoryDTO(name=cname, description=cdesc))
+                assert created.category_id is not None
+                cat_ids[cname] = created.category_id
+
+        if not uow.products.search("", limit=1, active_only=False):
+            seed_products = [
+                (
+                    "DAY-CAD-2X15",
+                    "Dây cáp điện",
+                    "Dây điện Cadisun 2x1.5 (Đỏ)",
+                    "mét",
+                    "8500.00",
+                    "11000",
+                    "350.00",
+                    "50.00",
+                    "Kệ A1",
+                    [("Cuộn", "100.00", "1050000")],
+                ),
+                (
+                    "DAY-CAD-2X25",
+                    "Dây cáp điện",
+                    "Dây điện Cadisun 2x2.5 (Trắng)",
+                    "mét",
+                    "13200.00",
+                    "17000",
+                    "220.00",
+                    "40.00",
+                    "Kệ A2",
+                    [("Cuộn", "100.00", "1650000")],
+                ),
+                (
+                    "ONG-PVC-27BM",
+                    "Ống nước & Phụ kiện PVC",
+                    "Ống nhựa PVC Bình Minh phi 27 (4m)",
+                    "cây",
+                    "36000.00",
+                    "46000",
+                    "65.00",
+                    "10.00",
+                    "Giá B1",
+                    [("Bó", "10.00", "450000")],
+                ),
+                (
+                    "CO-PVC-27BM",
+                    "Ống nước & Phụ kiện PVC",
+                    "Co nối ống PVC phi 27 Bình Minh",
+                    "cái",
+                    "3200.00",
+                    "5000",
+                    "180.00",
+                    "20.00",
+                    "Hộc B3",
+                    [],
+                ),
+                (
+                    "CB-PANA-20A",
+                    "Thiết bị đóng cắt & Ổ cắm",
+                    "Aptomat MCB Panasonic 2P 20A",
+                    "cái",
+                    "95000.00",
+                    "125000",
+                    "24.00",
+                    "5.00",
+                    "Tủ C1",
+                    [("Hộp", "10.00", "1200000")],
+                ),
+                (
+                    "OC-SINO-2LO",
+                    "Thiết bị đóng cắt & Ổ cắm",
+                    "Ổ cắm đôi 3 chấu Sino S18",
+                    "cái",
+                    "28000.00",
+                    "38000",
+                    "40.00",
+                    "8.00",
+                    "Tủ C2",
+                    [],
+                ),
+                (
+                    "LED-RD-20W",
+                    "Thiết bị chiếu sáng",
+                    "Bóng đèn LED Bulb Rạng Đông 20W",
+                    "cái",
+                    "42000.00",
+                    "58000",
+                    "32.00",
+                    "6.00",
+                    "Kệ D1",
+                    [],
+                ),
+                (
+                    "TUYP-RD-1M2",
+                    "Thiết bị chiếu sáng",
+                    "Bộ đèn Tuýp LED 1m2 Rạng Đông 20W",
+                    "bộ",
+                    "82000.00",
+                    "110000",
+                    "18.00",
+                    "5.00",
+                    "Kệ D2",
+                    [],
+                ),
+                (
+                    "KEO-NANO-10Y",
+                    "Vật tư phụ & Van vòi",
+                    "Băng keo cách điện Nano Tô Yến",
+                    "cuộn",
+                    "5500.00",
+                    "9000",
+                    "90.00",
+                    "15.00",
+                    "Quầy E1",
+                    [("Lốc", "10.00", "85000")],
+                ),
+                (
+                    "VAN-MH-27",
+                    "Vật tư phụ & Van vòi",
+                    "Van khóa đồng tay gạt Minh Hòa phi 27",
+                    "cái",
+                    "74000.00",
+                    "98000",
+                    "3.00",
+                    "5.00",
+                    "Kệ E3",
+                    [],
+                ),
+            ]
+            for sku, cname, pname, bunit, cost, price, qty, min_qty, loc, units in seed_products:
+                saved_p = uow.products.upsert(
+                    ProductDTO(
+                        sku=sku,
+                        category_id=cat_ids[cname],
+                        name=pname,
+                        base_unit=bunit,
+                        current_cost=Decimal(cost),
+                        selling_price=Decimal(price),
+                        stock_qty=Decimal(qty),
+                        min_stock_alert=Decimal(min_qty),
+                        location_note=loc,
+                        status="ACTIVE",
+                    )
+                )
+                assert saved_p.product_id is not None
+                for uname, rate, uprice in units:
+                    uow.products.upsert_unit(
+                        saved_p.product_id,
+                        ProductUnitDTO(
+                            unit_name=uname,
+                            conversion_rate=Decimal(rate),
+                            unit_price=Decimal(uprice),
+                        ),
+                    )
+
+        if not uow.customers.search("", limit=1):
+            for cust in (
+                CustomerDTO(
+                    full_name="Khách lẻ tại quầy",
+                    customer_type="RETAIL",
+                    note="Khách vãng lai thanh toán ngay",
+                ),
+                CustomerDTO(
+                    full_name="Anh Hùng Thợ Điện",
+                    phone="0912345678",
+                    customer_type="CONTRACTOR",
+                    note="Thợ điện dân dụng khu vực Quỳnh Mai",
+                ),
+                CustomerDTO(
+                    full_name="Chú Tuấn Thầu Nước",
+                    phone="0987654321",
+                    customer_type="CONTRACTOR",
+                    tax_code="0109998887",
+                    total_debt=Decimal("0"),
+                    note="Khách thợ lấy hàng theo công trình",
+                ),
+            ):
+                uow.customers.upsert(cust)
+
+        if not uow.suppliers.search("", limit=1):
+            for sup in (
+                SupplierDTO(
+                    name="Tổng kho Dây cáp Cadisun Nghệ An",
+                    phone="02383888111",
+                    address="KCN Bắc Vinh, TP. Vinh, Nghệ An",
+                    tax_code="2901234567",
+                    note="NPP dây cáp điện dân dụng",
+                ),
+                SupplierDTO(
+                    name="Đại lý Ống nhựa Bình Minh Miền Trung",
+                    phone="02383666222",
+                    address="Quốc lộ 1A, Quỳnh Lưu, Nghệ An",
+                    tax_code="2907654321",
+                    note="Ống PVC, co tê phụ kiện nước",
+                ),
+                SupplierDTO(
+                    name="NPP Thiết bị Điện Panasonic & Sino Vinh",
+                    phone="0904555999",
+                    address="Đường Quang Trung, TP. Vinh, Nghệ An",
+                    tax_code="2909988776",
+                    note="Aptomat, ổ cắm, đèn LED Rạng Đông",
+                ),
+            ):
+                uow.suppliers.upsert(sup)
+
+        defaults = {
+            "store_name": "Cửa hàng Tuyên Ninh",
+            "store_address": "943 Nguyễn Tất Thành, Quỳnh Mai, Nghệ An",
+            "store_phone": "0986 082 318 - 0977 408 678",
+            "store_tax_code": "",
+            "bank_bin": "970418",
+            "bank_account_no": "5150460396",
+            "bank_account_name": "NGUYEN THI NINH",
+            "store_configured": "1",
+        }
+        existing_settings = uow.app_settings.get_all()
+        for k, v in defaults.items():
+            if k not in existing_settings:
+                uow.app_settings.set(k, v)

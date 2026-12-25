@@ -53,6 +53,10 @@ def test_sqlite_pragmas_schema_seed_and_decimal_precision(tmp_path: Path) -> Non
             "invoice_items",
             "stock_movements",
             "debt_payments",
+            "suppliers",
+            "purchase_receipts",
+            "purchase_receipt_items",
+            "supplier_payments",
             "app_settings",
             "audit_logs",
         }
@@ -71,6 +75,10 @@ def test_sqlite_pragmas_schema_seed_and_decimal_precision(tmp_path: Path) -> Non
             "IX_Invoices_Customer",
             "IX_InvoiceItems_Invoice",
             "IX_StockMovements_ProductDate",
+            "IX_Suppliers_Search",
+            "IX_PurchaseReceipts_DateStatus",
+            "IX_PurchaseReceipts_Supplier",
+            "IX_PurchaseReceiptItems_Receipt",
         }
     finally:
         conn.close()

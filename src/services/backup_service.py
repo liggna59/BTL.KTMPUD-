@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -89,15 +90,20 @@ class RestoreResultDTO(BaseModel):
 
 
 class BackupService:
-    """Service orchestrating SQLite hot backup, AES-256-GCM ``.efbak`` archive, and restore."""
+    """Service orchestrating SQL Server / SQLite hot backup, AES-256-GCM ``.efbak``, and restore."""
 
     def __init__(
         self,
         sqlite_db_path: Path,
         uow_factory: Callable[[], IUnitOfWork] | None = None,
+        *,
+        db_provider: str = "sqlite",
+        sqlserver_conn_str: str | None = None,
     ) -> None:
         self._sqlite_db_path = sqlite_db_path
         self._uow_factory = uow_factory
+        self._db_provider = db_provider.strip().lower()
+        self._sqlserver_conn_str = sqlserver_conn_str
         self._logger = setup_logger()
 
     def create_backup(
@@ -108,16 +114,16 @@ class BackupService:
         max_keep: int = 30,
         cloud_uploader: ICloudBackupUploader | None = None,
     ) -> BackupResultDTO:
-        """Create a consistent SQLite snapshot, encrypt to ``.efbak``, and rotate old backups."""
-        if not self._sqlite_db_path.exists():
-            raise AppError(
-                ErrorCode.ERR_INVALID_INPUT,
-                f"Không tìm thấy cơ sở dữ liệu nguồn: {self._sqlite_db_path}",
-            )
+        """Create a consistent DB snapshot, encrypt to ``.efbak``, and rotate old backups."""
         if max_keep < 1:
             raise AppError(
                 ErrorCode.ERR_INVALID_INPUT,
                 "Số lượng bản sao lưu tối đa phải >= 1.",
+            )
+        if self._db_provider != "sqlserver" and not self._sqlite_db_path.exists():
+            raise AppError(
+                ErrorCode.ERR_INVALID_INPUT,
+                f"Không tìm thấy cơ sở dữ liệu nguồn: {self._sqlite_db_path}",
             )
 
         backup_dir.mkdir(parents=True, exist_ok=True)
@@ -129,9 +135,14 @@ class BackupService:
             suffix_idx += 1
 
         with tempfile.TemporaryDirectory(prefix="ef_bak_") as tmp_dir:
-            snapshot_db = Path(tmp_dir) / "snapshot.db"
-            self._sqlite_hot_copy(self._sqlite_db_path, snapshot_db)
-            encrypt_file_to_efbak(snapshot_db, out_efbak, password)
+            if self._db_provider == "sqlserver":
+                snapshot_bak = Path(tmp_dir) / "snapshot.bak"
+                self._sqlserver_backup(snapshot_bak)
+                encrypt_file_to_efbak(snapshot_bak, out_efbak, password)
+            else:
+                snapshot_db = Path(tmp_dir) / "snapshot.db"
+                self._sqlite_hot_copy(self._sqlite_db_path, snapshot_db)
+                encrypt_file_to_efbak(snapshot_db, out_efbak, password)
 
         deleted_count = self._rotate_backups(backup_dir, max_keep=max_keep)
 
@@ -166,13 +177,29 @@ class BackupService:
         """Verify & decrypt ``.efbak`` first, write ``safety_backup``, then replace live DB."""
         with tempfile.TemporaryDirectory(prefix="ef_res_") as tmp_dir:
             tmp_dir_path = Path(tmp_dir)
+            if self._db_provider == "sqlserver":
+                decrypted_bak = tmp_dir_path / "restored.bak"
+                decrypt_efbak_to_file(efbak_path, decrypted_bak, password)
+                safe_dir = safety_backup_dir or (efbak_path.parent / "safety_backups")
+                safe_dir.mkdir(parents=True, exist_ok=True)
+                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                safety_path = safe_dir / f"safety_backup_{stamp}.bak"
+                self._sqlserver_backup(safety_path)
+                self._sqlserver_restore(decrypted_bak)
+                self._logger.info("SQL Server database restored from %s", efbak_path.name)
+                return RestoreResultDTO(
+                    restored_db_path=safety_path.parent,
+                    safety_backup_path=safety_path,
+                    integrity_status="ok",
+                )
+
             decrypted_db = tmp_dir_path / "restored.db"
             decrypt_efbak_to_file(efbak_path, decrypted_db, password)
 
             # Verify valid SQLite file BEFORE touching the live DB
             self._verify_sqlite_file(decrypted_db)
 
-            safety_path: Path | None = None
+            safety_path = None
             if self._sqlite_db_path.exists():
                 safe_dir = safety_backup_dir or (self._sqlite_db_path.parent / "safety_backups")
                 safe_dir.mkdir(parents=True, exist_ok=True)
@@ -198,6 +225,55 @@ class BackupService:
             safety_backup_path=safety_path,
             integrity_status=integrity,
         )
+
+    def _sqlserver_master_and_db(self) -> tuple[str, str]:
+        conn_str = self._sqlserver_conn_str or os.getenv("SQLSERVER_CONN_STR", "")
+        if not conn_str:
+            raise AppError(ErrorCode.ERR_INVALID_INPUT, "Thiếu chuỗi kết nối SQL Server.")
+        m = re.search(r"Database\s*=\s*([^;]+)", conn_str, flags=re.IGNORECASE)
+        db_name = m.group(1).strip() if m else "QuanLyBanHangDB"
+        master_conn = re.sub(
+            r"Database\s*=\s*[^;]+", "Database=master", conn_str, flags=re.IGNORECASE
+        )
+        return master_conn, db_name
+
+    def _sqlserver_backup(self, dst_bak: Path) -> None:
+        import pyodbc  # type: ignore[import-not-found]
+
+        master_conn, db_name = self._sqlserver_master_and_db()
+        conn = pyodbc.connect(master_conn, autocommit=True)
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                f"BACKUP DATABASE [{db_name}] TO DISK = ? WITH FORMAT, INIT, COPY_ONLY;",
+                (str(dst_bak.resolve()),),
+            )
+            while cur.nextset():
+                pass
+        finally:
+            conn.close()
+
+    def _sqlserver_restore(self, src_bak: Path) -> None:
+        import pyodbc  # type: ignore[import-not-found]
+
+        master_conn, db_name = self._sqlserver_master_and_db()
+        conn = pyodbc.connect(master_conn, autocommit=True)
+        try:
+            cur = conn.cursor()
+            cur.execute(f"ALTER DATABASE [{db_name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;")
+            try:
+                cur.execute(
+                    f"RESTORE DATABASE [{db_name}] FROM DISK = ? WITH REPLACE;",
+                    (str(src_bak.resolve()),),
+                )
+                while cur.nextset():
+                    pass
+            finally:
+                cur.execute(f"ALTER DATABASE [{db_name}] SET MULTI_USER;")
+        except Exception as exc:
+            raise AppError(ErrorCode.ERR_BACKUP_AUTH_FAILED) from exc
+        finally:
+            conn.close()
 
     @staticmethod
     def _list_efbak_files(backup_dir: Path) -> list[Path]:

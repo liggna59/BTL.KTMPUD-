@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 from decimal import Decimal
 from types import TracebackType
+from typing import Literal
 
 from src.core.models import (
     AuditLogDTO,
@@ -17,8 +18,12 @@ from src.core.models import (
     PaymentStatus,
     ProductDTO,
     ProductUnitDTO,
+    PurchaseReceiptItemRecordDTO,
+    PurchaseReceiptRecordDTO,
     RecordStatus,
     StockMovementDTO,
+    SupplierDTO,
+    SupplierPaymentDTO,
 )
 
 
@@ -224,8 +229,96 @@ class IAuditLogRepository(ABC):
         """Return recent audit log entries."""
 
 
+class ISupplierRepository(ABC):
+    """Data access contract for suppliers and accounts payable."""
+
+    @abstractmethod
+    def get_by_id(self, supplier_id: int) -> SupplierDTO | None:
+        """Fetch supplier by primary key."""
+
+    @abstractmethod
+    def search(self, query: str = "", limit: int = 100) -> list[SupplierDTO]:
+        """Search suppliers by accent-free name or phone."""
+
+    @abstractmethod
+    def upsert(self, supplier: SupplierDTO) -> SupplierDTO:
+        """Insert or update supplier metadata."""
+
+    @abstractmethod
+    def update_payable(self, supplier_id: int, new_total_payable: Decimal) -> None:
+        """Update total_payable for a supplier."""
+
+
+class IPurchaseReceiptRepository(ABC):
+    """Data access contract for supplier purchase receipts and line items."""
+
+    @abstractmethod
+    def get_by_id(self, receipt_id: int) -> PurchaseReceiptRecordDTO | None:
+        """Fetch purchase receipt header with line items."""
+
+    @abstractmethod
+    def count_for_date_prefix(self, date_yyyymmdd: str) -> int:
+        """Count purchase receipts created on ``YYYYMMDD``."""
+
+    @abstractmethod
+    def create_with_items(
+        self,
+        receipt: PurchaseReceiptRecordDTO,
+        items: list[PurchaseReceiptItemRecordDTO],
+    ) -> PurchaseReceiptRecordDTO:
+        """Insert purchase receipt header and line items."""
+
+    @abstractmethod
+    def update_payment(
+        self,
+        receipt_id: int,
+        paid_amount: Decimal,
+        payment_status: PaymentStatus,
+    ) -> None:
+        """Update paid_amount and payment_status after FIFO supplier payment."""
+
+    @abstractmethod
+    def update_record_status(
+        self,
+        receipt_id: int,
+        record_status: Literal["ACTIVE", "CANCELLED"],
+    ) -> None:
+        """Update purchase receipt record_status without physical DELETE."""
+
+    @abstractmethod
+    def list_recent(
+        self,
+        supplier_id: int | None = None,
+        limit: int = 100,
+    ) -> list[PurchaseReceiptRecordDTO]:
+        """Return recent purchase receipts, optionally filtered by supplier."""
+
+    @abstractmethod
+    def list_unpaid_by_supplier_fifo(
+        self,
+        supplier_id: int,
+    ) -> list[PurchaseReceiptRecordDTO]:
+        """Return ACTIVE UNPAID/PARTIAL purchase receipts oldest-first (FIFO)."""
+
+
+class ISupplierPaymentRepository(ABC):
+    """Data access contract for supplier debt installment payments."""
+
+    @abstractmethod
+    def add(self, payment: SupplierPaymentDTO) -> SupplierPaymentDTO:
+        """Record a supplier payment installment."""
+
+    @abstractmethod
+    def list_by_supplier(
+        self,
+        supplier_id: int,
+        limit: int = 100,
+    ) -> list[SupplierPaymentDTO]:
+        """Return payment history for a supplier."""
+
+
 class IUnitOfWork(ABC):
-    """ACID Unit of Work abstracting SQLite WAL and SQL Server LocalDB transactions."""
+    """ACID Unit of Work abstracting SQL Server LocalDB and SQLite WAL transactions."""
 
     categories: ICategoryRepository
     products: IProductRepository
@@ -233,6 +326,9 @@ class IUnitOfWork(ABC):
     invoices: IInvoiceRepository
     stock_movements: IStockMovementRepository
     debt_payments: IDebtPaymentRepository
+    suppliers: ISupplierRepository
+    purchase_receipts: IPurchaseReceiptRepository
+    supplier_payments: ISupplierPaymentRepository
     app_settings: IAppSettingRepository
     audit_logs: IAuditLogRepository
 

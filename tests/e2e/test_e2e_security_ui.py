@@ -347,9 +347,11 @@ def test_e2e_ac09_tamper_1_byte_license_key_enforces_read_only(
     assert win2.pos_screen.btn_save_xlsx.isEnabled() is False
     assert win2.pos_screen.btn_save_docx.isEnabled() is False
     assert win2.pos_screen.btn_save_both.isEnabled() is False
+    assert win2.inventory_screen.purchase_panel.btn_save_receipt.isEnabled() is False
     assert win2.inventory_screen.btn_add_product.isEnabled() is False
     assert win2.inventory_screen.btn_import_excel.isEnabled() is False
     assert win2.report_screen.btn_pay_fifo.isEnabled() is False
+    assert win2.report_screen.supplier_payable_panel.btn_record_sup_payment.isEnabled() is False
     assert win2.settings_screen.btn_save_settings.isEnabled() is False
 
     # Read-Only still permits viewing & re-exporting historical invoices

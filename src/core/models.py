@@ -363,3 +363,127 @@ class ProfitSummaryDTO(BaseModel):
     estimated_pit_05pct: StrictDecimal = Field(default=Decimal("0"), ge=Decimal("0"))
     daily_rows: tuple[DailyProfitRowDTO, ...] = ()
 
+
+class SupplierDTO(BaseModel):
+    """Supplier master DTO mapped to ``suppliers``."""
+
+    model_config = ConfigDict(frozen=True)
+
+    supplier_id: int | None = None
+    name: str = Field(min_length=1, max_length=150)
+    search_name: str = Field(default="", max_length=150)
+    phone: str | None = Field(default=None, max_length=20)
+    address: str | None = Field(default=None, max_length=255)
+    tax_code: str | None = Field(default=None, max_length=30)
+    total_payable: StrictDecimal = Field(default=Decimal("0"), ge=Decimal("0"))
+    note: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def ensure_search_name(self) -> SupplierDTO:
+        """Auto-populate accent-free ``search_name`` when omitted."""
+        if not self.search_name.strip():
+            computed = normalize_vi_search(self.name)
+            object.__setattr__(self, "search_name", computed[:150])
+        return self
+
+
+class PurchaseCartItemDTO(BaseModel):
+    """Validated line item for creating a multi-item purchase receipt."""
+
+    model_config = ConfigDict(frozen=True)
+
+    product_id: int = Field(gt=0)
+    product_name: str = Field(default="", max_length=200)
+    unit_name: str = Field(min_length=1, max_length=30)
+    conversion_rate: StrictDecimal = Field(default=Decimal("1"), gt=Decimal("0"))
+    quantity: StrictDecimal = Field(gt=Decimal("0"))
+    import_unit_cost: StrictDecimal = Field(ge=Decimal("0"))
+
+    @property
+    def base_qty(self) -> Decimal:
+        """Quantity converted to the product's base unit."""
+        return convert_to_base_qty(self.quantity, self.conversion_rate)
+
+    @property
+    def line_total(self) -> Decimal:
+        """Line total rounded to whole VND."""
+        return calc_line_total(self.quantity, self.import_unit_cost)
+
+
+class CreatePurchaseReceiptRequest(BaseModel):
+    """Validated request DTO for creating a supplier purchase receipt in one ACID tx."""
+
+    model_config = ConfigDict(frozen=True)
+
+    supplier_id: int = Field(gt=0)
+    paid_amount: StrictDecimal = Field(default=Decimal("0"), ge=Decimal("0"))
+    note: str = Field(default="", max_length=255)
+    items: tuple[PurchaseCartItemDTO, ...] = Field(min_length=1)
+
+    @property
+    def total_amount(self) -> Decimal:
+        """Total purchase receipt amount rounded to whole VND."""
+        total = sum((item.line_total for item in self.items), Decimal("0"))
+        assert total >= Decimal("0")
+        return total
+
+    @model_validator(mode="after")
+    def check_paid_not_exceeding_total(self) -> CreatePurchaseReceiptRequest:
+        """Ensure initial payment does not exceed total receipt amount."""
+        if self.paid_amount > self.total_amount:
+            raise ValueError("Số tiền trả nhà cung cấp không được lớn hơn tổng tiền phiếu nhập.")
+        return self
+
+
+class PurchaseReceiptItemRecordDTO(BaseModel):
+    """Persisted purchase receipt line DTO mapped to ``purchase_receipt_items``."""
+
+    model_config = ConfigDict(frozen=True)
+
+    receipt_item_id: int | None = None
+    receipt_id: int | None = None
+    product_id: int = Field(gt=0)
+    product_name_snapshot: str = Field(min_length=1, max_length=200)
+    unit_name_snapshot: str = Field(min_length=1, max_length=30)
+    conversion_rate: StrictDecimal = Field(default=Decimal("1"), gt=Decimal("0"))
+    quantity: StrictDecimal = Field(gt=Decimal("0"))
+    import_unit_cost: StrictDecimal = Field(ge=Decimal("0"))
+    line_total: StrictDecimal = Field(ge=Decimal("0"))
+
+    @model_validator(mode="after")
+    def check_line_total_invariant(self) -> PurchaseReceiptItemRecordDTO:
+        """Verify persisted line total matches ``round_vnd(quantity * import_unit_cost)``."""
+        expected = calc_line_total(self.quantity, self.import_unit_cost)
+        assert self.line_total == expected
+        return self
+
+
+class PurchaseReceiptRecordDTO(BaseModel):
+    """Persisted purchase receipt header DTO mapped to ``purchase_receipts``."""
+
+    model_config = ConfigDict(frozen=True)
+
+    receipt_id: int | None = None
+    receipt_code: str = Field(min_length=1, max_length=40)
+    supplier_id: int = Field(gt=0)
+    created_at: datetime | None = None
+    total_amount: StrictDecimal = Field(ge=Decimal("0"))
+    paid_amount: StrictDecimal = Field(default=Decimal("0"), ge=Decimal("0"))
+    payment_status: PaymentStatus = "PAID"
+    record_status: Literal["ACTIVE", "CANCELLED"] = "ACTIVE"
+    note: str | None = Field(default=None, max_length=255)
+    items: tuple[PurchaseReceiptItemRecordDTO, ...] = ()
+
+
+class SupplierPaymentDTO(BaseModel):
+    """Supplier debt installment payment DTO mapped to ``supplier_payments``."""
+
+    model_config = ConfigDict(frozen=True)
+
+    supplier_payment_id: int | None = None
+    supplier_id: int = Field(gt=0)
+    amount: StrictDecimal = Field(gt=Decimal("0"))
+    paid_at: datetime | None = None
+    note: str | None = Field(default=None, max_length=255)
+
+

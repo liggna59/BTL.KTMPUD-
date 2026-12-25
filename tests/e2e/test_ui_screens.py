@@ -176,12 +176,14 @@ def test_main_window_navigation_shortcut_bar_and_license_read_only(
         "Bán hàng",
         "Kho hàng",
         "Hóa đơn cũ",
-        "Thuế && Lợi nhuận",
+        "Thống kê && Thuế",
         "Sao lưu && Cài đặt",
     ]
     assert win.shortcut_bar.text() == SHORTCUT_BAR_TEXT
     assert win.read_only_banner.isVisible() is True
     assert win.pos_screen.btn_save_docx.isEnabled() is False
+    assert win.inventory_screen.purchase_panel.btn_save_receipt.isEnabled() is False
+    assert win.report_screen.supplier_payable_panel.btn_record_sup_payment.isEnabled() is False
 
     win.switch_to(2)
     assert win.stack.currentWidget() is win.history_screen
@@ -422,9 +424,7 @@ def test_history_screen_revision_r1_reexport_and_cancel(
 
     hist.btn_edit_invoice.click()
 
-    rev_inv = app_services.invoice.search_history(
-        code_or_customer=f"{res.invoice.invoice_code}-R1"
-    )
+    rev_inv = app_services.invoice.search_history(code_or_customer=f"{res.invoice.invoice_code}-R1")
     assert len(rev_inv) == 1 and rev_inv[0].record_status == "ACTIVE"
 
     # Selecting old REPLACED row disables edit/cancel
@@ -727,3 +727,99 @@ def test_export_auto_opens_word_excel_without_blocking_modal(
     rpt.btn_debt_xlsx.click()
     assert len(opened) == 3 and opened[2].suffix == ".xlsx"
     assert captured_messages["info"] == []
+
+
+def test_purchase_screen_receipt_and_supplier_fifo(
+    qtbot,
+    app_services: AppServices,
+    captured_messages: dict[str, list[Any]],
+) -> None:
+    """UI E2E: Create receipt in InventoryScreen and pay supplier FIFO in ReportTaxScreen."""
+    inv = InventoryScreen(app_services)
+    qtbot.addWidget(inv)
+    inv.show()
+    inv.tabs.setCurrentIndex(1)
+    p_panel = inv.purchase_panel
+
+    assert p_panel.supplier_combo.count() >= 3
+    p_panel.prod_filter_edit.setText("cadisun 2x1.5")
+    assert p_panel.product_combo.count() >= 1
+    before_prod = app_services.product.get_by_sku("DAY-CAD-2X15")
+    assert before_prod is not None
+
+    # Add 10m @ 9,000 = 90,000 đ; pay 40,000 -> owe 50,000 đ
+    p_panel.qty_edit.setText("10")
+    p_panel.cost_edit.setText("9000")
+    p_panel.btn_add_line.click()
+    assert p_panel.cart_table.rowCount() == 1
+
+    p_panel.paid_edit.setText("40000")
+    p_panel.receipt_note_edit.setText("Nhập test UI trong Kho")
+    p_panel.btn_save_receipt.click()
+    assert p_panel.cart_table.rowCount() == 0
+    assert p_panel.recent_receipts_table.rowCount() >= 1
+
+    after_prod = app_services.product.get_by_sku("DAY-CAD-2X15")
+    assert after_prod is not None
+    assert after_prod.stock_qty == before_prod.stock_qty + Decimal("10")
+
+    # Open ReportTaxScreen -> Supplier Payable FIFO tab, select supplier with debt, and pay 50,000 đ
+    rpt = ReportTaxScreen(app_services)
+    qtbot.addWidget(rpt)
+    rpt.show()
+    rpt.debt_tabs.setCurrentIndex(1)
+    sup_panel = rpt.supplier_payable_panel
+    sup_panel.chk_only_payable.setChecked(True)
+    assert sup_panel.supplier_table.rowCount() == 1
+    sup_panel.supplier_table.selectRow(0)
+    assert sup_panel.receipt_history_table.rowCount() == 1
+
+    sup_panel.sup_pay_amount.setText("50000")
+    sup_panel.sup_pay_note.setText("Trả đủ test UI trong Thống kê")
+    sup_panel.btn_record_sup_payment.click()
+
+    assert sup_panel.supplier_table.rowCount() == 0
+    assert captured_messages["error"] == []
+
+
+def test_inventory_warehouse_adjust_stock_card_and_excel_export(
+    qtbot,
+    app_services: AppServices,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """UI E2E: Verify warehouse stock count (ADJUST), stock card, and Excel report export."""
+    from src.ui.components.product_dialog import StockAdjustDialog, StockCardDialog
+
+    inv = InventoryScreen(app_services)
+    qtbot.addWidget(inv)
+    inv.show()
+    inv.product_table.selectRow(0)
+    prod = inv._products[0]
+    assert prod.product_id is not None
+
+    monkeypatch.setattr(
+        StockAdjustDialog,
+        "ask",
+        staticmethod(lambda _p, _pr: (prod.stock_qty - Decimal("3"), "Kiểm kê UI")),
+    )
+    inv.btn_adjust_stock.click()
+
+    reloaded = app_services.product.get_product(prod.product_id)
+    assert reloaded is not None
+    assert reloaded.stock_qty == prod.stock_qty - Decimal("3")
+
+    shown_cards: list[int] = []
+    monkeypatch.setattr(
+        StockCardDialog,
+        "show_for",
+        staticmethod(lambda _p, _pr, mvs: shown_cards.append(len(mvs))),
+    )
+    inv.product_table.selectRow(0)
+    inv.btn_stock_card.click()
+    assert shown_cards and shown_cards[0] >= 1
+
+    out_xlsx = tmp_path / "bao_cao_kho_ui.xlsx"
+    monkeypatch.setattr(messages, "choose_save_file", lambda *_a: out_xlsx)
+    inv.btn_export_inventory.click()
+    assert out_xlsx.exists() and out_xlsx.stat().st_size > 1000

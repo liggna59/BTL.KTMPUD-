@@ -115,6 +115,58 @@ CREATE TABLE IF NOT EXISTS debt_payments (
     note        TEXT NULL
 );
 
+CREATE TABLE IF NOT EXISTS suppliers (
+    supplier_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL,
+    search_name   TEXT NOT NULL,
+    phone         TEXT NULL,
+    address       TEXT NULL,
+    tax_code      TEXT NULL,
+    total_payable TEXT NOT NULL DEFAULT '0' CHECK (CAST(total_payable AS REAL) >= 0),
+    note          TEXT NULL
+);
+
+CREATE INDEX IF NOT EXISTS IX_Suppliers_Search ON suppliers(search_name, phone);
+
+CREATE TABLE IF NOT EXISTS purchase_receipts (
+    receipt_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    receipt_code   TEXT NOT NULL UNIQUE,
+    supplier_id    INTEGER NOT NULL REFERENCES suppliers(supplier_id),
+    created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime')),
+    total_amount   TEXT NOT NULL CHECK (CAST(total_amount AS REAL) >= 0),
+    paid_amount    TEXT NOT NULL DEFAULT '0' CHECK (CAST(paid_amount AS REAL) >= 0),
+    payment_status TEXT NOT NULL DEFAULT 'PAID'
+                   CHECK (payment_status IN ('PAID', 'PARTIAL', 'UNPAID')),
+    record_status  TEXT NOT NULL DEFAULT 'ACTIVE'
+                   CHECK (record_status IN ('ACTIVE', 'CANCELLED')),
+    note           TEXT NULL
+);
+
+CREATE INDEX IF NOT EXISTS IX_PurchaseReceipts_DateStatus ON purchase_receipts(created_at, record_status);
+CREATE INDEX IF NOT EXISTS IX_PurchaseReceipts_Supplier   ON purchase_receipts(supplier_id, payment_status);
+
+CREATE TABLE IF NOT EXISTS purchase_receipt_items (
+    receipt_item_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    receipt_id            INTEGER NOT NULL REFERENCES purchase_receipts(receipt_id),
+    product_id            INTEGER NOT NULL REFERENCES products(product_id),
+    product_name_snapshot TEXT NOT NULL,
+    unit_name_snapshot    TEXT NOT NULL,
+    conversion_rate       TEXT NOT NULL DEFAULT '1' CHECK (CAST(conversion_rate AS REAL) > 0),
+    quantity              TEXT NOT NULL CHECK (CAST(quantity AS REAL) > 0),
+    import_unit_cost      TEXT NOT NULL CHECK (CAST(import_unit_cost AS REAL) >= 0),
+    line_total            TEXT NOT NULL CHECK (CAST(line_total AS REAL) >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS IX_PurchaseReceiptItems_Receipt ON purchase_receipt_items(receipt_id);
+
+CREATE TABLE IF NOT EXISTS supplier_payments (
+    supplier_payment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    supplier_id         INTEGER NOT NULL REFERENCES suppliers(supplier_id),
+    amount              TEXT NOT NULL CHECK (CAST(amount AS REAL) > 0),
+    paid_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime')),
+    note                TEXT NULL
+);
+
 CREATE TABLE IF NOT EXISTS app_settings (
     setting_key   TEXT PRIMARY KEY,
     setting_value TEXT NOT NULL,
@@ -130,7 +182,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 
 -- =========================================================================
--- 4 Trigger chặn xóa cứng (tương đương DCL DENY DELETE trên SQL Server)
+-- 7 Trigger chặn xóa cứng (tương đương DCL DENY DELETE trên SQL Server)
 -- =========================================================================
 CREATE TRIGGER IF NOT EXISTS trg_forbid_delete_invoices
 BEFORE DELETE ON invoices
@@ -148,6 +200,24 @@ CREATE TRIGGER IF NOT EXISTS trg_forbid_delete_stock_movements
 BEFORE DELETE ON stock_movements
 BEGIN
     SELECT RAISE(ABORT, 'DELETE_FORBIDDEN: Khong duoc xoa lich su nhap xuat kho');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_forbid_delete_purchase_receipts
+BEFORE DELETE ON purchase_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'DELETE_FORBIDDEN: Khong duoc xoa phieu nhap kho');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_forbid_delete_purchase_receipt_items
+BEFORE DELETE ON purchase_receipt_items
+BEGIN
+    SELECT RAISE(ABORT, 'DELETE_FORBIDDEN: Khong duoc xoa chi tiet phieu nhap kho');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_forbid_delete_supplier_payments
+BEFORE DELETE ON supplier_payments
+BEGIN
+    SELECT RAISE(ABORT, 'DELETE_FORBIDDEN: Khong duoc xoa lich su tra no nha cung cap');
 END;
 
 CREATE TRIGGER IF NOT EXISTS trg_forbid_delete_audit_logs

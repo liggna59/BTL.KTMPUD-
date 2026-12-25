@@ -23,15 +23,19 @@ from src.core.models import (
     CartItemDTO,
     CategoryDTO,
     CreateInvoiceRequest,
+    CreatePurchaseReceiptRequest,
     CustomerDTO,
     ProductDTO,
     ProductUnitDTO,
+    PurchaseCartItemDTO,
+    SupplierDTO,
 )
 from src.repositories.sqlserver_repo import SqlServerUnitOfWork
 from src.repositories.uow import create_uow
 from src.services.debt_service import DebtService
 from src.services.invoice_service import InvoiceService
 from src.services.product_service import ProductService
+from src.services.purchase_service import PurchaseService
 from src.services.report_tax_service import ReportTaxService
 
 try:
@@ -123,7 +127,7 @@ def _make_uow_factory(conn_str: str):
 
 
 def test_sqlserver_schema_and_dcl_deny_delete(sqlserver_db_conn_str: str) -> None:
-    """Verify 10 tables, 7 dbo indexes, and DCL DENY DELETE on 4 history tables."""
+    """Verify 14 tables, 11 dbo indexes, and DCL DENY DELETE on 7 history tables."""
     assert pyodbc is not None
     conn = pyodbc.connect(sqlserver_db_conn_str, autocommit=True)
     try:
@@ -141,7 +145,11 @@ def test_sqlserver_schema_and_dcl_deny_delete(sqlserver_db_conn_str: str) -> Non
                 "invoices",
                 "product_units",
                 "products",
+                "purchase_receipt_items",
+                "purchase_receipts",
                 "stock_movements",
+                "supplier_payments",
+                "suppliers",
             ]
         )
 
@@ -157,7 +165,11 @@ def test_sqlserver_schema_and_dcl_deny_delete(sqlserver_db_conn_str: str) -> Non
             "IX_Invoices_DateStatus",
             "IX_Products_SearchText",
             "IX_Products_StatusStock",
+            "IX_PurchaseReceiptItems_Receipt",
+            "IX_PurchaseReceipts_DateStatus",
+            "IX_PurchaseReceipts_Supplier",
             "IX_StockMovements_ProductDate",
+            "IX_Suppliers_Search",
         ]
 
         cur.execute(
@@ -167,7 +179,15 @@ def test_sqlserver_schema_and_dcl_deny_delete(sqlserver_db_conn_str: str) -> Non
         cur.execute("ALTER ROLE role_pos_runtime ADD MEMBER ci_pos_runtime;")
         cur.execute("EXECUTE AS USER = 'ci_pos_runtime';")
         try:
-            for tbl in ("invoices", "invoice_items", "stock_movements", "audit_logs"):
+            for tbl in (
+                "invoices",
+                "invoice_items",
+                "stock_movements",
+                "purchase_receipts",
+                "purchase_receipt_items",
+                "supplier_payments",
+                "audit_logs",
+            ):
                 with pytest.raises(pyodbc.ProgrammingError, match="DELETE permission was denied"):
                     cur.execute(f"DELETE FROM dbo.{tbl} WHERE 1 = 0;")
         finally:
@@ -415,3 +435,148 @@ def test_sqlserver_concurrent_checkouts_no_lost_updates(sqlserver_db_conn_str: s
         c_after = uow.customers.get_by_id(cust.customer_id)
         assert c_after is not None
         assert c_after.total_debt == debt_each * workers
+
+
+def test_sqlserver_purchase_receipt_and_supplier_payable_fifo(sqlserver_db_conn_str: str) -> None:
+    """Verify multi-item purchase receipt, avg cost, and FIFO supplier payable on SQL Server."""
+    uow_factory = _make_uow_factory(sqlserver_db_conn_str)
+    prod_svc = ProductService(uow_factory)
+    purch_svc = PurchaseService(uow_factory)
+
+    with uow_factory() as uow:
+        cat = uow.categories.create(CategoryDTO(name="Vật tư Nhập kho NCC"))
+    assert cat.category_id is not None
+
+    prod = prod_svc.upsert_product(
+        ProductDTO(
+            sku="IMP-CAD-2X25",
+            category_id=cat.category_id,
+            name="Dây Cadisun 2x2.5 Nhập kho",
+            base_unit="mét",
+            current_cost=Decimal("10000.00"),
+            selling_price=Decimal("15000.00"),
+            stock_qty=Decimal("100.00"),
+        )
+    )
+    assert prod.product_id is not None
+
+    sup = purch_svc.upsert_supplier(
+        SupplierDTO(
+            name="Tổng kho Cadisun Nghệ An",
+            phone="02383888111",
+            address="TP. Vinh, Nghệ An",
+            tax_code="2901234567",
+        )
+    )
+    assert sup.supplier_id is not None
+
+    # Receipt 1: 1 Cuộn (100m) @ 1,300,000 đ (13,000 đ/m), pay 500,000 -> owe 800,000
+    r1 = purch_svc.create_purchase_receipt(
+        CreatePurchaseReceiptRequest(
+            supplier_id=sup.supplier_id,
+            paid_amount=Decimal("500000"),
+            note="Lô 1",
+            items=(
+                PurchaseCartItemDTO(
+                    product_id=prod.product_id,
+                    product_name=prod.name,
+                    unit_name="Cuộn",
+                    conversion_rate=Decimal("100"),
+                    quantity=Decimal("1"),
+                    import_unit_cost=Decimal("1300000"),
+                ),
+            ),
+        ),
+        now=datetime(2026, 12, 23, 8, 0, 0),
+    )
+    assert r1.receipt_code.startswith("PN-20261223-")
+    assert r1.payment_status == "PARTIAL"
+
+    # Weighted avg: (100*10000 + 100*13000) / 200 = 11500.00
+    p_after = prod_svc.get_product(prod.product_id)
+    assert p_after is not None
+    assert p_after.stock_qty == Decimal("200.00")
+    assert p_after.current_cost == Decimal("11500.00")
+
+    # Receipt 2: 50m @ 12,000 đ = 600,000 đ, unpaid -> total payable = 800,000 + 600,000 = 1,400,000
+    r2 = purch_svc.create_purchase_receipt(
+        CreatePurchaseReceiptRequest(
+            supplier_id=sup.supplier_id,
+            paid_amount=Decimal("0"),
+            note="Lô 2",
+            items=(
+                PurchaseCartItemDTO(
+                    product_id=prod.product_id,
+                    product_name=prod.name,
+                    unit_name="mét",
+                    conversion_rate=Decimal("1"),
+                    quantity=Decimal("50"),
+                    import_unit_cost=Decimal("12000"),
+                ),
+            ),
+        ),
+        now=datetime(2026, 12, 23, 9, 0, 0),
+    )
+    assert r2.payment_status == "UNPAID"
+
+    sup_mid = purch_svc.get_supplier(sup.supplier_id)
+    assert sup_mid is not None
+    assert sup_mid.total_payable == Decimal("1400000.00")
+
+    # Overpay rejected with ERR_DEBT_OVERPAY
+    with pytest.raises(AppError) as exc_info:
+        purch_svc.record_supplier_payment(sup.supplier_id, Decimal("2000000"))
+    assert exc_info.value.code == ErrorCode.ERR_DEBT_OVERPAY
+
+    # Pay 1,000,000 FIFO -> r1 (800,000) PAID + r2 (200,000) PARTIAL -> remaining 400,000
+    pay_res = purch_svc.record_supplier_payment(sup.supplier_id, Decimal("1000000"), note="CK BIDV")
+    assert pay_res.remaining_payable == Decimal("400000")
+    assert len(pay_res.allocations) == 2
+    assert pay_res.allocations[0].receipt_code == r1.receipt_code
+    assert pay_res.allocations[0].new_payment_status == "PAID"
+    assert pay_res.allocations[1].receipt_code == r2.receipt_code
+    assert pay_res.allocations[1].new_payment_status == "PARTIAL"
+    assert pay_res.allocations[1].applied_amount == Decimal("200000")
+
+    # Soft-cancel r2 (no DELETE!) -> stock -50m, supplier payable reduced by remaining 400,000 -> 0
+    assert r2.receipt_id is not None
+    cancelled = purch_svc.cancel_purchase_receipt(r2.receipt_id, reason="Trả lại lô lỗi")
+    assert cancelled.record_status == "CANCELLED"
+    p_cancelled = prod_svc.get_product(prod.product_id)
+    assert p_cancelled is not None
+    assert p_cancelled.stock_qty == Decimal("200.00")
+    sup_final = purch_svc.get_supplier(sup.supplier_id)
+    assert sup_final is not None
+    assert sup_final.total_payable == Decimal("0.00")
+
+    # Warehouse physical count / adjustment (ADJUST) + Stock Card ledger check
+    adj = prod_svc.reconcile_stock_count(
+        prod.product_id, Decimal("195.00"), reason="Kiểm kê cuối tháng"
+    )
+    assert adj.qty_delta == Decimal("-5.00")
+    assert adj.product.stock_qty == Decimal("195.00")
+    card = prod_svc.list_stock_movements(prod.product_id, limit=20)
+    assert any(m.movement_type == "ADJUST" and m.qty_delta == Decimal("-5.00") for m in card)
+    assert any(m.movement_type == "IMPORT" and m.ref_code == r1.receipt_code for m in card)
+
+
+def test_warehouse_and_supplier_excel_exports(sqlserver_db_conn_str: str, tmp_path: Path) -> None:
+    """Verify inventory valuation, purchase receipt, and supplier statement Excel exports."""
+    uow_factory = _make_uow_factory(sqlserver_db_conn_str)
+    prod_svc = ProductService(uow_factory)
+    purch_svc = PurchaseService(uow_factory)
+
+    inv_xlsx, warn1 = prod_svc.export_inventory_excel(tmp_path / "ton_kho.xlsx", include_cost=True)
+    assert warn1 is None and inv_xlsx.exists() and inv_xlsx.stat().st_size > 1000
+
+    receipts = purch_svc.list_purchase_receipts(limit=5)
+    assert receipts and receipts[0].receipt_id is not None
+    rc_xlsx, warn2 = purch_svc.export_purchase_receipt_excel(
+        receipts[0].receipt_id, tmp_path / "phieu_nhap.xlsx"
+    )
+    assert warn2 is None and rc_xlsx.exists() and rc_xlsx.stat().st_size > 1000
+
+    st_xlsx, warn3 = purch_svc.export_supplier_statement_excel(
+        receipts[0].supplier_id, tmp_path / "doi_chieu_ncc.xlsx"
+    )
+    assert warn3 is None and st_xlsx.exists() and st_xlsx.stat().st_size > 1000

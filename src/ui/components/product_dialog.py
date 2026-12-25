@@ -25,11 +25,11 @@ from PySide6.QtWidgets import (
 )
 
 from src.core.errors import AppError
-from src.core.models import CategoryDTO, ProductDTO
+from src.core.models import CategoryDTO, ProductDTO, StockMovementDTO
 from src.core.text_normalizer import normalize_vi_search
 from src.services.product_service import ExcelImportPreviewDTO
 from src.ui.components import messages
-from src.ui.formatting import fmt_qty
+from src.ui.formatting import fmt_qty, fmt_vnd
 
 
 class ProductEditDialog(QDialog):
@@ -286,8 +286,7 @@ class ExcelImportPreviewDialog(QDialog):
 
         layout = QVBoxLayout(self)
         summary = QLabel(
-            f"Số dòng hợp lệ: {len(preview.valid_rows)}   •   "
-            f"Số dòng lỗi: {len(preview.errors)}"
+            f"Số dòng hợp lệ: {len(preview.valid_rows)}   •   Số dòng lỗi: {len(preview.errors)}"
         )
         layout.addWidget(summary)
 
@@ -338,3 +337,146 @@ class ExcelImportPreviewDialog(QDialog):
         """Show Excel 7-col preview dialog; return True to commit valid rows."""
         dlg = ExcelImportPreviewDialog(preview, parent=parent)
         return dlg.exec() == int(QDialog.DialogCode.Accepted)
+
+
+class StockAdjustDialog(QDialog):
+    """Modal dialog for physical stock count / warehouse inventory adjustment (ADJUST)."""
+
+    def __init__(self, product: ProductDTO, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._product = product
+        self._result: tuple[Decimal, str] | None = None
+        self.setObjectName("stockAdjustDialog")
+        self.setWindowTitle(f"Kiểm kê / Điều chỉnh tồn kho — {product.name}")
+        self.resize(460, 270)
+
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+        self.lbl_current = QLabel(f"{fmt_qty(product.stock_qty)} {product.base_unit}")
+        self.actual_input = QLineEdit(fmt_qty(product.stock_qty))
+        self.actual_input.setObjectName("adjustActualInput")
+        self.lbl_delta = QLabel("0")
+        self.actual_input.textChanged.connect(self._update_delta)
+
+        self.reason_input = QLineEdit()
+        self.reason_input.setObjectName("adjustReasonInput")
+        self.reason_input.setPlaceholderText("VD: Kiểm kê cuối tháng, hàng hỏng cắt bỏ...")
+
+        form.addRow("Tồn hệ thống hiện tại:", self.lbl_current)
+        form.addRow(f"Tồn thực tế đếm được ({product.base_unit}):", self.actual_input)
+        form.addRow("Chênh lệch (+/-):", self.lbl_delta)
+        form.addRow("Lý do kiểm kê (*):", self.reason_input)
+        layout.addLayout(form)
+
+        btn_row = QHBoxLayout()
+        btn_cancel = QPushButton("Hủy")
+        btn_cancel.clicked.connect(self.reject)
+        btn_ok = QPushButton("Xác nhận điều chỉnh")
+        btn_ok.setObjectName("btnConfirmStockAdjust")
+        btn_ok.setDefault(True)
+        btn_ok.clicked.connect(self._on_accept)
+        btn_row.addWidget(btn_cancel)
+        btn_row.addWidget(btn_ok)
+        layout.addLayout(btn_row)
+
+    def _update_delta(self) -> None:
+        from src.ui.formatting import parse_qty
+
+        try:
+            actual = parse_qty(self.actual_input.text())
+            delta = actual - self._product.stock_qty
+            sign = "+" if delta > Decimal("0") else ""
+            self.lbl_delta.setText(f"{sign}{fmt_qty(delta)} {self._product.base_unit}")
+        except Exception:
+            self.lbl_delta.setText("Số không hợp lệ")
+
+    def _on_accept(self) -> None:
+        from src.ui.formatting import parse_qty
+
+        try:
+            actual = parse_qty(self.actual_input.text())
+        except Exception:
+            messages.show_warning(self, "Sai định dạng", "Số lượng tồn thực tế phải là số hợp lệ.")
+            return
+        reason = self.reason_input.text().strip()
+        if not reason:
+            messages.show_warning(self, "Thiếu lý do", "Vui lòng nhập lý do kiểm kê / điều chỉnh.")
+            self.reason_input.setFocus()
+            return
+        self._result = (actual, reason)
+        self.accept()
+
+    @staticmethod
+    def ask(parent: QWidget | None, product: ProductDTO) -> tuple[Decimal, str] | None:
+        dlg = StockAdjustDialog(product, parent=parent)
+        if dlg.exec() == int(QDialog.DialogCode.Accepted):
+            return dlg._result
+        return None
+
+
+class StockCardDialog(QDialog):
+    """Read-only Stock Card dialog showing full IN/OUT/ADJUST movement history for a product."""
+
+    _TYPE_VI = {
+        "IMPORT": "Nhập kho",
+        "SALE": "Xuất bán",
+        "ADJUST": "Kiểm kê / Điều chỉnh",
+        "INVOICE_EDIT": "Sửa hóa đơn",
+        "INVOICE_CANCEL": "Hủy hóa đơn",
+    }
+
+    def __init__(
+        self,
+        product: ProductDTO,
+        movements: list[StockMovementDTO],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("stockCardDialog")
+        self.setWindowTitle(f"Thẻ kho (Lịch sử Nhập–Xuất–Tồn) — {product.name}")
+        self.resize(860, 480)
+
+        layout = QVBoxLayout(self)
+        info = QLabel(
+            f"Vật tư: {product.name}  •  ĐVT cơ sở: {product.base_unit}  •  "
+            f"Tồn hiện tại: {fmt_qty(product.stock_qty)} {product.base_unit}"
+        )
+        layout.addWidget(info)
+
+        table = QTableWidget(len(movements), 6)
+        table.setObjectName("stockCardTable")
+        table.setHorizontalHeaderLabels(
+            ["Thời gian", "Loại giao dịch", "Thay đổi (+/-)", "Giá vốn", "Mã chứng từ", "Ghi chú"]
+        )
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
+        for ci, w in ((0, 145), (1, 150), (2, 115), (3, 120), (4, 155)):
+            table.setColumnWidth(ci, w)
+
+        for idx, mv in enumerate(movements):
+            dt_str = mv.created_at.strftime("%d/%m/%Y %H:%M") if mv.created_at else "-"
+            sign = "+" if mv.qty_delta > Decimal("0") else ""
+            vals = (
+                dt_str,
+                self._TYPE_VI.get(mv.movement_type, mv.movement_type),
+                f"{sign}{fmt_qty(mv.qty_delta)}",
+                fmt_vnd(mv.unit_cost) if mv.unit_cost is not None else "-",
+                mv.ref_code or "-",
+                mv.note or "-",
+            )
+            for c_idx, txt in enumerate(vals):
+                table.setItem(idx, c_idx, QTableWidgetItem(txt))
+        layout.addWidget(table, stretch=1)
+
+        btn_close = QPushButton("Đóng")
+        btn_close.clicked.connect(self.accept)
+        layout.addWidget(btn_close)
+
+    @staticmethod
+    def show_for(
+        parent: QWidget | None,
+        product: ProductDTO,
+        movements: list[StockMovementDTO],
+    ) -> None:
+        dlg = StockCardDialog(product, movements, parent=parent)
+        dlg.exec()

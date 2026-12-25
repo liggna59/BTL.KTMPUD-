@@ -29,7 +29,7 @@ def create_uow(
     sqlserver_connection_factory: Callable[[], Any] | None = None,
 ) -> IUnitOfWork:
     """Create an ``IUnitOfWork`` instance for ``sqlite`` or ``sqlserver``."""
-    selected = (provider or os.getenv("DB_PROVIDER", "sqlite")).strip().lower()
+    selected = (provider or os.getenv("DB_PROVIDER", "sqlserver")).strip().lower()
     if selected == "sqlite":
         target = sqlite_path or os.getenv("SQLITE_PATH", DEFAULT_SQLITE_PATH)
         return SqliteUnitOfWork(db_path=target)
